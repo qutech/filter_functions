@@ -1,0 +1,4 @@
+/* Render the transparent logo in white on the RTD navigation header. */
+.wy-side-nav-search img.logo {
+    filter: brightness(0) invert(1);
+}
