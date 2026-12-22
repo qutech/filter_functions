@@ -83,7 +83,7 @@ def _derivative_integral(E: Coefficients, eigvals: Coefficients, dt: float,
 
     # Case Omega_pq == 0
     tmp1 = util.cexpm1(EdE*dt)
-    tmp2 = np.divide(tmp1, EdE, where=~mask_EdE)
+    tmp2 = np.divide(tmp1, EdE, out=None, where=~mask_EdE)
 
     tmp1 += 1
     tmp1 *= -1j * dt

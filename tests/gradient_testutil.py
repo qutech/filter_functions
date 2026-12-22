@@ -22,7 +22,7 @@ def deriv_exchange_interaction(eps):
 
 
 def one_over_f_noise(f):
-    spectrum = np.divide(S_0, f, where=(f != 0))
+    spectrum = np.divide(S_0, f, out=None, where=(f != 0))
     spectrum[f == 0] = spectrum[np.abs(f).argmin()]
     return spectrum
 
