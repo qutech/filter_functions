@@ -15,10 +15,10 @@ jobs:
         install_extras: ['tests', 'plotting,fancy_progressbar,tests', 'plotting,bloch_sphere_visualization,fancy_progressbar,doc,tests']
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Python ${{ matrix.python_version }}
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v7
       with:
         python-version: ${{ matrix.python_version }}
         cache: pip
@@ -34,20 +34,21 @@ jobs:
         python -m pytest
 
     - name: Upload coverage to Codecov
-      uses: codecov/codecov-action@v5
+      uses: codecov/codecov-action@v7
       with:
-        name: ${{ matrix.python }} - ${{ matrix.install_extras }}
+        name: ${{ matrix.python_version }} - ${{ matrix.install_extras }}
         env_vars: OS,PYTHON
         fail_ci_if_error: false
-        token: ${{ secrets.CODECOV_TOKEN }} # required
+        token: ${{ secrets.CODECOV_TOKEN }}
         verbose: true
+
     - name: Upload test results to Codecov
       if: ${{ !cancelled() }}
-      uses: codecov/test-results-action@v1
+      uses: codecov/codecov-action@v7
       with:
-        name: ${{ matrix.python }} - ${{ matrix.install_extras }}
+        report_type: test_results
+        name: ${{ matrix.python_version }} - ${{ matrix.install_extras }}
         token: ${{ secrets.CODECOV_TOKEN }}
-
 
   release:
     name: Publish to PyPi
@@ -56,9 +57,9 @@ jobs:
     if: github.event_name == 'push' && contains(github.ref, 'refs/tags/')
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v7
       with:
         python-version: '3.13'
         cache: pip
