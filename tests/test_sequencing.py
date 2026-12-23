@@ -28,6 +28,8 @@ from itertools import product, repeat
 from random import sample
 
 import numpy as np
+import pytest
+from numpy.testing import assert_allclose, assert_array_equal
 
 import filter_functions as ff
 from filter_functions import numeric, pulse_sequence, util
@@ -35,7 +37,7 @@ from tests import testutil
 from tests.testutil import rng
 
 
-class ConcatenationTest(testutil.TestCase):
+class TestConcatenation:
 
     def test_concatenate_base(self):
         """Basic functionality."""
@@ -44,8 +46,8 @@ class ConcatenationTest(testutil.TestCase):
 
         # Trivial case, copy
         c_pulse = ff.concatenate([pulse_1])
-        self.assertEqual(pulse_1, c_pulse)
-        self.assertFalse(pulse_1 is c_pulse)
+        assert pulse_1 == c_pulse
+        assert pulse_1 is not c_pulse
 
         # Don't cache filter function, expect same result as with
         # concatenate_without_filter_function
@@ -54,10 +56,10 @@ class ConcatenationTest(testutil.TestCase):
         c_pulse_2 = pulse_sequence.concatenate_without_filter_function(
             [pulse_1, pulse_2], return_identifier_mappings=False
         )
-        self.assertEqual(c_pulse_1, c_pulse_2)
+        assert c_pulse_1 == c_pulse_2
 
         # Try concatenation with different frequencies but FF calc. forced
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             pulse_1.omega = [1, 2]
             pulse_2.omega = [3, 4]
             ff.concatenate([pulse_1, pulse_2], calc_filter_function=True)
@@ -76,21 +78,21 @@ class ConcatenationTest(testutil.TestCase):
             np.ascontiguousarray(control_matrix),
             propagators
         )
-        self.assertTrue(concatenated.flags.c_contiguous)
+        assert concatenated.flags.c_contiguous
 
         concatenated = ff.numeric.calculate_control_matrix_from_atomic(
             phases,
             np.asfortranarray(control_matrix),
             propagators
         )
-        self.assertTrue(concatenated.flags.f_contiguous)
+        assert concatenated.flags.f_contiguous
 
         concatenated = ff.numeric.calculate_control_matrix_from_atomic(
             phases,
             np.ascontiguousarray(control_matrix.swapaxes(-1, -2)).swapaxes(-1, -2),
             propagators
         )
-        self.assertFalse(concatenated.flags.contiguous)
+        assert not concatenated.flags.contiguous
 
     def test_slicing(self):
         """Tests _getitem__."""
@@ -99,35 +101,34 @@ class ConcatenationTest(testutil.TestCase):
             parts = np.array([part for part in pulse], dtype=object).squeeze()
 
             # Iterable
-            self.assertEqual(pulse, ff.concatenate(parts))
-            self.assertEqual(len(pulse), n)
+            assert pulse == ff.concatenate(parts)
+            assert len(pulse) == n
 
             # Slices
             ix = rng.integers(1, n-1)
             part = pulse[ix]
-            self.assertEqual(part, parts[ix])
-            self.assertEqual(pulse, ff.concatenate([pulse[:ix], pulse[ix:]]))
+            assert part == parts[ix]
+            assert pulse == ff.concatenate([pulse[:ix], pulse[ix:]])
 
             # More complicated slices
-            self.assertEqual(pulse[:len(pulse) // 2 * 2],
-                             ff.concatenate([p for zipped in zip(pulse[::2], pulse[1::2])
-                                             for p in zipped]))
-            self.assertEqual(pulse[::-1], ff.concatenate(parts[::-1]))
+            paired_parts = [p for zipped in zip(pulse[::2], pulse[1::2]) for p in zipped]
+            assert pulse[:len(pulse) // 2 * 2] == ff.concatenate(paired_parts)
+            assert pulse[::-1] == ff.concatenate(parts[::-1])
 
             # Boolean indices
             ix = rng.integers(0, 2, size=n, dtype=bool)
             if not ix.any():
-                with self.assertRaises(IndexError):
+                with pytest.raises(IndexError):
                     pulse[ix]
             else:
-                self.assertEqual(pulse[ix], ff.concatenate(parts[ix]))
+                assert pulse[ix] == ff.concatenate(parts[ix])
 
         # Raises
-        with self.assertRaises(IndexError):
+        with pytest.raises(IndexError):
             pulse[:0]
-        with self.assertRaises(IndexError):
+        with pytest.raises(IndexError):
             pulse[1, 3]
-        with self.assertRaises(IndexError):
+        with pytest.raises(IndexError):
             pulse['a']
 
     def test_array(self):
@@ -135,8 +136,8 @@ class ConcatenationTest(testutil.TestCase):
         pulses = list(testutil.rand_pulse_sequence(2, 24)[::3])
         array = np.array(pulses)
 
-        self.assertIs(array.dtype, np.dtype('O'))
-        self.assertEqual(array.shape, (8,))
+        assert array.dtype is np.dtype('O')
+        assert array.shape == (8,)
 
     def test_caching(self):
         pulse = testutil.rand_pulse_sequence(rng.integers(2, 6), rng.integers(5, 11),
@@ -149,13 +150,13 @@ class ConcatenationTest(testutil.TestCase):
                                     cache_second_order_cumulative=True)
         for i in range(1, len(pulse)):
             slc = pulse[:i]
-            self.assertTrue(slc.is_cached('control_matrix'))
-            self.assertTrue(slc.is_cached('filter_function_2'))
+            assert slc.is_cached('control_matrix')
+            assert slc.is_cached('filter_function_2')
             ctrlmat = slc.get_control_matrix(omega)
             FF = slc.get_filter_function(omega, order=2)
             slc.cleanup('all')
-            self.assertArrayEqual(ctrlmat, slc.get_control_matrix(omega))
-            self.assertArrayEqual(FF, slc.get_filter_function(omega, order=2))
+            assert_array_equal(ctrlmat, slc.get_control_matrix(omega))
+            assert_array_equal(FF, slc.get_filter_function(omega, order=2))
 
     def test_concatenate_without_filter_function(self):
         """Concatenate two Spin Echos without filter functions."""
@@ -180,34 +181,34 @@ class ConcatenationTest(testutil.TestCase):
         CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
         CPMG_concat = SE_1 @ SE_2
 
-        self.assertEqual(CPMG_concat, CPMG)
-        self.assertTrue('filter_function' not in CPMG.frequency_data)
-        self.assertTrue('filter_function' not in CPMG_concat.frequency_data)
+        assert CPMG_concat == CPMG
+        assert 'filter_function' not in CPMG.frequency_data
+        assert 'filter_function' not in CPMG_concat.frequency_data
 
         # Test if calculation of composite filter function can be enforced with
         # omega != None
         omega = util.get_sample_frequencies(SE_1)
         CPMG_concat = ff.concatenate((SE_1, SE_2), omega=omega)
-        self.assertFalse('filter_function' not in CPMG_concat.frequency_data)
+        assert 'filter_function' in CPMG_concat.frequency_data
 
         pulse = testutil.rand_pulse_sequence(2, 1, 2, 3)
         # Concatenate pulses without filter functions
-        with self.assertRaises(TypeError):
+        with pytest.raises(TypeError):
             # Not all pulse sequence
             pulse_sequence.concatenate_without_filter_function([pulse, 2])
 
-        with self.assertRaises(TypeError):
+        with pytest.raises(TypeError):
             # Not iterable
             pulse_sequence.concatenate_without_filter_function(1)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # Incompatible Hamiltonian shapes
             pulse_sequence.concatenate_without_filter_function(
                 [testutil.rand_pulse_sequence(2, 1),
                  testutil.rand_pulse_sequence(3, 1)]
             )
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # Incompatible bases
             pulse = testutil.rand_pulse_sequence(4, 1, btype='GGM')
             cpulse = deepcopy(pulse)
@@ -217,7 +218,7 @@ class ConcatenationTest(testutil.TestCase):
         pulse = pulse_sequence.concatenate_without_filter_function(
             [pulse, pulse], return_identifier_mappings=False
         )
-        self.assertFalse(pulse.is_cached('filter function'))
+        assert not pulse.is_cached('filter function')
 
     def test_concatenate_with_filter_function_SE1(self):
         """
@@ -248,19 +249,19 @@ class ConcatenationTest(testutil.TestCase):
 
         CPMG_concat = SE_1 @ SE_2
 
-        self.assertFalse('total_phases' not in SE_1.frequency_data)
-        self.assertFalse('total_propagator' not in SE_1.data)
-        self.assertFalse('total_propagator_liouville' not in SE_1.data)
-        self.assertFalse('total_phases' not in CPMG.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG.data)
-        self.assertFalse('total_phases' not in CPMG_concat.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG_concat.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG_concat.data)
+        assert 'total_phases' in SE_1.frequency_data
+        assert 'total_propagator' in SE_1.data
+        assert 'total_propagator_liouville' in SE_1.data
+        assert 'total_phases' in CPMG.frequency_data
+        assert 'total_propagator' in CPMG.data
+        assert 'total_propagator_liouville' in CPMG.data
+        assert 'total_phases' in CPMG_concat.frequency_data
+        assert 'total_propagator' in CPMG_concat.data
+        assert 'total_propagator_liouville' in CPMG_concat.data
 
-        self.assertEqual(CPMG_concat, CPMG)
-        self.assertArrayAlmostEqual(CPMG_concat.frequency_data['filter_function'],
-                                    CPMG.frequency_data['filter_function'], rtol=1e-11)
+        assert CPMG_concat == CPMG
+        assert_allclose(CPMG_concat.frequency_data['filter_function'],
+                        CPMG.frequency_data['filter_function'], rtol=1e-11)
 
     def test_concatenate_with_filter_function_SE2(self):
         """
@@ -291,19 +292,19 @@ class ConcatenationTest(testutil.TestCase):
 
         CPMG_concat = SE_1 @ SE_2
 
-        self.assertFalse('total_phases' not in SE_2.frequency_data)
-        self.assertFalse('total_propagator' not in SE_2.data)
-        self.assertFalse('total_propagator_liouville' not in SE_2.data)
-        self.assertFalse('total_phases' not in CPMG.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG.data)
-        self.assertFalse('total_phases' not in CPMG_concat.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG_concat.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG_concat.data)
+        assert 'total_phases' in SE_2.frequency_data
+        assert 'total_propagator' in SE_2.data
+        assert 'total_propagator_liouville' in SE_2.data
+        assert 'total_phases' in CPMG.frequency_data
+        assert 'total_propagator' in CPMG.data
+        assert 'total_propagator_liouville' in CPMG.data
+        assert 'total_phases' in CPMG_concat.frequency_data
+        assert 'total_propagator' in CPMG_concat.data
+        assert 'total_propagator_liouville' in CPMG_concat.data
 
-        self.assertEqual(CPMG_concat, CPMG)
-        self.assertArrayAlmostEqual(CPMG_concat.frequency_data['filter_function'],
-                                    CPMG.frequency_data['filter_function'], rtol=1e-11)
+        assert CPMG_concat == CPMG
+        assert_allclose(CPMG_concat.frequency_data['filter_function'],
+                        CPMG.frequency_data['filter_function'], rtol=1e-11)
 
     def test_concatenate_with_filter_function_SE12(self):
         """Concatenate two Spin Echos with both having a filter function."""
@@ -333,22 +334,22 @@ class ConcatenationTest(testutil.TestCase):
 
         CPMG_concat = SE_1 @ SE_2
 
-        self.assertFalse('total_phases' not in SE_1.frequency_data)
-        self.assertFalse('total_propagator' not in SE_1.data)
-        self.assertFalse('total_propagator_liouville' not in SE_1.data)
-        self.assertFalse('total_phases' not in SE_2.frequency_data)
-        self.assertFalse('total_propagator' not in SE_2.data)
-        self.assertFalse('total_propagator_liouville' not in SE_2.data)
-        self.assertFalse('total_phases' not in CPMG.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG.data)
-        self.assertFalse('total_phases' not in CPMG_concat.frequency_data)
-        self.assertFalse('total_propagator' not in CPMG_concat.data)
-        self.assertFalse('total_propagator_liouville' not in CPMG_concat.data)
+        assert 'total_phases' in SE_1.frequency_data
+        assert 'total_propagator' in SE_1.data
+        assert 'total_propagator_liouville' in SE_1.data
+        assert 'total_phases' in SE_2.frequency_data
+        assert 'total_propagator' in SE_2.data
+        assert 'total_propagator_liouville' in SE_2.data
+        assert 'total_phases' in CPMG.frequency_data
+        assert 'total_propagator' in CPMG.data
+        assert 'total_propagator_liouville' in CPMG.data
+        assert 'total_phases' in CPMG_concat.frequency_data
+        assert 'total_propagator' in CPMG_concat.data
+        assert 'total_propagator_liouville' in CPMG_concat.data
 
-        self.assertEqual(CPMG_concat, CPMG)
-        self.assertArrayAlmostEqual(CPMG_concat.frequency_data['filter_function'],
-                                    CPMG.frequency_data['filter_function'], rtol=1e-11)
+        assert CPMG_concat == CPMG
+        assert_allclose(CPMG_concat.frequency_data['filter_function'],
+                        CPMG.frequency_data['filter_function'], rtol=1e-11)
 
     def test_concatenate_4_spin_echos(self):
         """Concatenate four Spin Echos with a random one having a filter
@@ -384,12 +385,12 @@ class ConcatenationTest(testutil.TestCase):
         SE[rng.integers(0, len(SE)-1)].cache_filter_function(omega)
         CPMG_concat_2 = SE[0] @ SE[1] @ SE[2] @ SE[3]
 
-        self.assertEqual(CPMG, CPMG_concat_1)
-        self.assertEqual(CPMG, CPMG_concat_2)
-        self.assertArrayAlmostEqual(CPMG_concat_1.frequency_data['filter_function'],
-                                    CPMG.frequency_data['filter_function'], rtol=1e-10)
-        self.assertArrayAlmostEqual(CPMG_concat_2.frequency_data['filter_function'],
-                                    CPMG.frequency_data['filter_function'], rtol=1e-10)
+        assert CPMG == CPMG_concat_1
+        assert CPMG == CPMG_concat_2
+        assert_allclose(CPMG_concat_1.frequency_data['filter_function'],
+                        CPMG.frequency_data['filter_function'], rtol=1e-10)
+        assert_allclose(CPMG_concat_2.frequency_data['filter_function'],
+                        CPMG.frequency_data['filter_function'], rtol=1e-10)
 
     def test_concatenate_split_cnot(self):
         """Split up cnot and concatenate the parts."""
@@ -425,14 +426,14 @@ class ConcatenationTest(testutil.TestCase):
 
         cnot_concatenated = ff.concatenate(cnot_sliced)
 
-        self.assertEqual(cnot_whole, cnot_concatenated)
+        assert cnot_whole == cnot_concatenated
 
         cnot_concatenated.cache_filter_function(omega)
         cnot_whole.cache_filter_function(omega)
 
-        self.assertEqual(cnot_whole, cnot_concatenated)
-        self.assertArrayEqual(cnot_whole.frequency_data['filter_function'],
-                              cnot_concatenated.frequency_data['filter_function'])
+        assert cnot_whole == cnot_concatenated
+        assert_array_equal(cnot_whole.frequency_data['filter_function'],
+                           cnot_concatenated.frequency_data['filter_function'])
 
         # Test concatenation if different child sequences have a filter
         # function already calculated
@@ -463,10 +464,10 @@ class ConcatenationTest(testutil.TestCase):
 
             cnot_concatenated = ff.concatenate(cnot_sliced)
 
-            self.assertArrayEqual(cnot_whole.omega, cnot_concatenated.omega)
-            self.assertArrayAlmostEqual(cnot_whole.frequency_data['filter_function'],
-                                        cnot_concatenated.frequency_data['filter_function'],
-                                        rtol, atol)
+            assert_array_equal(cnot_whole.omega, cnot_concatenated.omega)
+            assert_allclose(cnot_whole.frequency_data['filter_function'],
+                            cnot_concatenated.frequency_data['filter_function'],
+                            rtol, atol)
 
     def test_second_order(self):
         for d, n_dt in zip(rng.integers(2, 5, 10), rng.integers(3, 11, 10)):
@@ -482,9 +483,9 @@ class ConcatenationTest(testutil.TestCase):
                 pls.cache_filter_function(omega, order=2, cache_intermediates=True)
 
             concat_pulse = ff.concatenate(pulses, calc_second_order_FF=True)
-            self.assertArrayAlmostEqual(concat_pulse.get_filter_function(omega, order=2),
-                                        pulse.get_filter_function(omega, order=2),
-                                        atol=1e-13)
+            assert_allclose(concat_pulse.get_filter_function(omega, order=2),
+                            pulse.get_filter_function(omega, order=2),
+                            atol=1e-13)
 
             # Split into pulses with single time segments
             pulses = list(pulse)
@@ -495,13 +496,13 @@ class ConcatenationTest(testutil.TestCase):
                 pls.cache_filter_function(omega, order=2, cache_intermediates=True)
 
             concat_pulse = ff.concatenate(pulses, calc_second_order_FF=True)
-            self.assertArrayAlmostEqual(concat_pulse.get_filter_function(omega, order=2),
-                                        pulse.get_filter_function(omega, order=2),
-                                        atol=1e-13)
+            assert_allclose(concat_pulse.get_filter_function(omega, order=2),
+                            pulse.get_filter_function(omega, order=2),
+                            atol=1e-13)
 
         # Assert some assertions
         pulses[rng.integers(0, len(pulses))]._intermediates.clear()
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             ff.concatenate(pulses, calc_second_order_FF=True)
 
     def test_different_n_opers(self):
@@ -555,11 +556,11 @@ class ConcatenationTest(testutil.TestCase):
             omega = np.geomspace(.1, 10, 50)
 
             # Test caching
-            with self.assertRaises(ValueError):
+            with pytest.raises(ValueError):
                 ff.concatenate([pulse_1, pulse_3],
                                calc_filter_function=True)
 
-            with self.assertRaises(ValueError):
+            with pytest.raises(ValueError):
                 ff.concatenate([pulse_1, pulse_3],
                                calc_pulse_correlation_FF=True)
 
@@ -579,31 +580,30 @@ class ConcatenationTest(testutil.TestCase):
                                       set(pulse_1.n_oper_identifiers)))
 
             if not subset and (len(pulse_1.dt) > 1 or len(pulse_4.dt) > 1):
-                with self.assertRaises(ValueError):
+                with pytest.raises(ValueError):
                     pulse_1 @ pulse_4
 
-            self.assertEqual(pulse_11, pulse_12)
+            assert pulse_11 == pulse_12
             # Filter functions should be the same even though pulse_2 has
             # different n_oper ordering
-            self.assertArrayAlmostEqual(pulse_11.frequency_data['control_matrix'],
-                                        pulse_12.frequency_data['control_matrix'], atol=1e-12)
-            self.assertArrayAlmostEqual(pulse_11.frequency_data['filter_function'],
-                                        pulse_12.frequency_data['filter_function'], atol=1e-12)
+            assert_allclose(pulse_11.frequency_data['control_matrix'],
+                            pulse_12.frequency_data['control_matrix'], atol=1e-12)
+            assert_allclose(pulse_11.frequency_data['filter_function'],
+                            pulse_12.frequency_data['filter_function'], atol=1e-12)
 
             should_be_cached = False
             for i in n_idx:
                 if i in more_n_idx:
                     should_be_cached = True
-            self.assertEqual(should_be_cached,
-                             pulse_13_1.is_cached('filter_function'))
+            assert pulse_13_1.is_cached('filter_function') == should_be_cached
 
             # Test forcibly caching
-            self.assertTrue(pulse_13_2.is_cached('filter_function'))
+            assert pulse_13_2.is_cached('filter_function')
 
-            with self.assertWarns(UserWarning):
+            with pytest.warns(UserWarning):
                 # Issues a warning and disables second order calculation if unequal nopers
                 result = ff.concatenate([pulse_1, pulse_3], calc_second_order_FF=True)
-                self.assertFalse(result.is_cached('filter_function_2'))
+                assert not result.is_cached('filter_function_2')
 
     def test_concatenate_periodic(self):
         """Test concatenation for periodic Hamiltonians"""
@@ -646,24 +646,24 @@ class ConcatenationTest(testutil.TestCase):
         # rtol is due to 1e-21/1e-19 occurring once.
         attrs = ('dt', 'c_opers', 'c_coeffs', 'n_opers', 'n_coeffs')
         for attr in attrs:
-            self.assertArrayAlmostEqual(getattr(NOT_LAB, attr),
-                                        getattr(NOT_CC, attr),
-                                        atol=1e-15, rtol=1e2)
-            self.assertArrayAlmostEqual(getattr(NOT_LAB, attr),
-                                        getattr(NOT_CC_PERIODIC, attr),
-                                        atol=1e-15, rtol=1e2)
+            assert_allclose(getattr(NOT_LAB, attr),
+                            getattr(NOT_CC, attr),
+                            atol=1e-15, rtol=1e2)
+            assert_allclose(getattr(NOT_LAB, attr),
+                            getattr(NOT_CC_PERIODIC, attr),
+                            atol=1e-15, rtol=1e2)
 
         # Check if stuff is cached
-        self.assertFalse('total_phases' not in NOT_CC.frequency_data)
-        self.assertFalse('total_propagator' not in NOT_CC.data)
-        self.assertFalse('total_propagator_liouville' not in NOT_CC.data)
+        assert 'total_phases' in NOT_CC.frequency_data
+        assert 'total_propagator' in NOT_CC.data
+        assert 'total_propagator_liouville' in NOT_CC.data
         # concatenate_periodic does not cache phase factors
-        self.assertFalse('total_phases' not in NOT_CC_PERIODIC.frequency_data)
-        self.assertFalse('total_propagator' not in NOT_CC_PERIODIC.data)
-        self.assertFalse('total_propagator_liouville' not in NOT_CC_PERIODIC.data)
+        assert 'total_phases' in NOT_CC_PERIODIC.frequency_data
+        assert 'total_propagator' in NOT_CC_PERIODIC.data
+        assert 'total_propagator_liouville' in NOT_CC_PERIODIC.data
 
-        self.assertArrayAlmostEqual(F_LAB, F_CC, atol=1e-13)
-        self.assertArrayAlmostEqual(F_LAB, F_CC_PERIODIC, atol=1e-13)
+        assert_allclose(F_LAB, F_CC, atol=1e-13)
+        assert_allclose(F_LAB, F_CC_PERIODIC, atol=1e-13)
 
         # Random tests, make sure we test for G=1
         for d, G in zip(rng.integers(2, 7, 11), np.concatenate([[1], rng.integers(2, 1000, 10)])):
@@ -671,11 +671,11 @@ class ConcatenationTest(testutil.TestCase):
             pulse.cache_filter_function(rng.random(37))
             a = ff.concatenate(repeat(pulse, G))
             b = ff.concatenate_periodic(pulse, G)
-            self.assertEqual(a, b)
-            self.assertArrayAlmostEqual(a.frequency_data['control_matrix'],
-                                        b.frequency_data['control_matrix'])
-            self.assertArrayAlmostEqual(a.frequency_data['filter_function'],
-                                        b.frequency_data['filter_function'])
+            assert a == b
+            assert_allclose(a.frequency_data['control_matrix'],
+                            b.frequency_data['control_matrix'])
+            assert_allclose(a.frequency_data['filter_function'],
+                            b.frequency_data['filter_function'])
 
             cm = ff.numeric.calculate_control_matrix_periodic(
                 pulse.get_total_phases(pulse.omega),
@@ -684,8 +684,7 @@ class ConcatenationTest(testutil.TestCase):
                 G, check_invertible=False
             )
             # Check mostly always equal
-            self.assertGreater(np.isclose(cm, a.frequency_data['control_matrix']).sum()/cm.size,
-                               0.9)
+            assert np.isclose(cm, a.frequency_data['control_matrix']).mean() > 0.9
 
     def test_pulse_correlations(self):
         """Test calculating pulse correlation quantities."""
@@ -736,11 +735,11 @@ class ConcatenationTest(testutil.TestCase):
                     S = spectrum[idx[None, :], idx[:, None]]
 
                 for func in funcs:
-                    with self.assertRaises(util.CalculationError):
+                    with pytest.raises(util.CalculationError):
                         func(ff.concatenate(pulses), S, omega,
                              which='correlations')
 
-                    with self.assertRaises(ValueError):
+                    with pytest.raises(ValueError):
                         func(pulse, S, omega + 1, which='correlations')
 
                     pulse._R = R
@@ -752,7 +751,7 @@ class ConcatenationTest(testutil.TestCase):
                     pulse._R = None
                     pulse._R_pc = None
 
-                    self.assertArrayAlmostEqual(correl.sum((0, 1)), total, atol=1e-14)
+                    assert_allclose(correl.sum((0, 1)), total, atol=1e-14)
 
                     pulse._frequency_data['filter_function'] = F
                     pulse._frequency_data['filter_function_gen'] = F_gen
@@ -765,7 +764,7 @@ class ConcatenationTest(testutil.TestCase):
                     del pulse._frequency_data['filter_function_pc']
                     del pulse._frequency_data['filter_function_pc_gen']
 
-                    self.assertArrayAlmostEqual(correl.sum((0, 1)), total, atol=1e-14)
+                    assert_allclose(correl.sum((0, 1)), total, atol=1e-14)
 
                     if func != numeric.infidelity:
                         pulse._R = R
@@ -779,7 +778,7 @@ class ConcatenationTest(testutil.TestCase):
                         pulse._R = None
                         pulse._R_pc = None
 
-                        self.assertArrayAlmostEqual(correl.sum((0, 1)), total, atol=1e-14)
+                        assert_allclose(correl.sum((0, 1)), total, atol=1e-14)
 
                         pulse._frequency_data['filter_function'] = F
                         pulse._frequency_data['filter_function_gen'] = F_gen
@@ -796,10 +795,10 @@ class ConcatenationTest(testutil.TestCase):
                         del pulse._frequency_data['filter_function_pc']
                         del pulse._frequency_data['filter_function_pc_gen']
 
-                        self.assertArrayAlmostEqual(correl.sum((0, 1)), total, atol=1e-14)
+                        assert_allclose(correl.sum((0, 1)), total, atol=1e-14)
 
 
-class ExtensionTest(testutil.TestCase):
+class TestExtension:
 
     def test_extend_with_identity(self):
         """Test extending a pulse to more qubits"""
@@ -869,48 +868,46 @@ class ExtensionTest(testutil.TestCase):
                     [(pulse, target, mapping, mapping)], N, d_per_qubit=2
                 )
 
-                self.assertEqual(ext_pulse, test_ext_pulse)
-                self.assertEqual(ext_pulse_mapped_identifiers,
-                                 test_ext_pulse_mapped_identifiers)
-                self.assertEqual(ext_pulse_mapped_labels,
-                                 test_ext_pulse_mapped_labels)
-                self.assertEqual(ext_pulse_mapped_identifiers_labels,
-                                 test_ext_pulse_mapped_identifiers_labels)
+                assert ext_pulse == test_ext_pulse
+                assert ext_pulse_mapped_identifiers == test_ext_pulse_mapped_identifiers
+                assert ext_pulse_mapped_labels == test_ext_pulse_mapped_labels
+                assert (
+                    ext_pulse_mapped_identifiers_labels == test_ext_pulse_mapped_identifiers_labels
+                )
 
                 if calc_filter_functionF:
-                    self.assertCorrectDiagonalization(test_ext_pulse,
-                                                      atol=1e-14)
-                    self.assertArrayAlmostEqual(test_ext_pulse.data['propagators'],
-                                                ext_pulse.data['propagators'], atol=1e-14)
-                    self.assertArrayAlmostEqual(
+                    testutil.assert_correct_diagonalization(test_ext_pulse, atol=1e-14)
+                    assert_allclose(test_ext_pulse.data['propagators'],
+                                    ext_pulse.data['propagators'], atol=1e-14)
+                    assert_allclose(
                         test_ext_pulse.data['total_propagator_liouville'],
                         ext_pulse.data['total_propagator_liouville'],
                         atol=1e-14
                     )
-                    self.assertArrayAlmostEqual(
+                    assert_allclose(
                         test_ext_pulse.data['total_propagator'],
                         ext_pulse.data['total_propagator'],
                         atol=1e-14
                     )
-                    self.assertArrayAlmostEqual(test_ext_pulse.frequency_data['total_phases'],
-                                                ext_pulse.frequency_data['total_phases'])
-                    self.assertArrayAlmostEqual(test_ext_pulse.frequency_data['control_matrix'],
-                                                ext_pulse.frequency_data['control_matrix'],
-                                                atol=1e-12)
-                    self.assertArrayAlmostEqual(
+                    assert_allclose(test_ext_pulse.frequency_data['total_phases'],
+                                    ext_pulse.frequency_data['total_phases'])
+                    assert_allclose(test_ext_pulse.frequency_data['control_matrix'],
+                                    ext_pulse.frequency_data['control_matrix'],
+                                    atol=1e-12)
+                    assert_allclose(
                         test_ext_pulse.frequency_data['filter_function'],
                         ext_pulse.frequency_data['filter_function'],
                         atol=1e-12
                     )
                 else:
-                    self.assertTrue('eigvals' not in test_ext_pulse.data)
-                    self.assertTrue('eigvecs' not in test_ext_pulse.data)
-                    self.assertTrue('propagators' not in test_ext_pulse.data)
-                    self.assertTrue('total_propagator_liouville' not in test_ext_pulse.data)
-                    self.assertTrue('total_propagator' not in test_ext_pulse.data)
-                    self.assertTrue('total_phases' not in test_ext_pulse.frequency_data)
-                    self.assertTrue('control_matrix' not in test_ext_pulse.frequency_data)
-                    self.assertTrue('filter_function' not in test_ext_pulse.frequency_data)
+                    assert 'eigvals' not in test_ext_pulse.data
+                    assert 'eigvecs' not in test_ext_pulse.data
+                    assert 'propagators' not in test_ext_pulse.data
+                    assert 'total_propagator_liouville' not in test_ext_pulse.data
+                    assert 'total_propagator' not in test_ext_pulse.data
+                    assert 'total_phases' not in test_ext_pulse.frequency_data
+                    assert 'control_matrix' not in test_ext_pulse.frequency_data
+                    assert 'filter_function' not in test_ext_pulse.frequency_data
 
                 pulse.cleanup('all')
                 ext_pulse.cleanup('all')
@@ -927,94 +924,94 @@ class ExtensionTest(testutil.TestCase):
         # diagonalize one pulse
         pulse_1.diagonalize()
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)])
-        self.assertTrue('eigvals' not in extended_pulse.data)
-        self.assertTrue('eigvecs' not in extended_pulse.data)
-        self.assertTrue('propagators' not in extended_pulse.data)
-        self.assertTrue('total_propagator' not in extended_pulse.data)
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'eigvals' not in extended_pulse.data
+        assert 'eigvecs' not in extended_pulse.data
+        assert 'propagators' not in extended_pulse.data
+        assert 'total_propagator' not in extended_pulse.data
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # override
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)], cache_diagonalization=True)
-        self.assertFalse('eigvals' not in extended_pulse.data)
-        self.assertFalse('eigvecs' not in extended_pulse.data)
-        self.assertFalse('propagators' not in extended_pulse.data)
-        self.assertFalse('total_propagator' not in extended_pulse.data)
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'eigvals' in extended_pulse.data
+        assert 'eigvecs' in extended_pulse.data
+        assert 'propagators' in extended_pulse.data
+        assert 'total_propagator' in extended_pulse.data
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # diagonalize both
         pulse_2.diagonalize()
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)])
-        self.assertFalse('eigvals' not in extended_pulse.data)
-        self.assertFalse('eigvecs' not in extended_pulse.data)
-        self.assertFalse('propagators' not in extended_pulse.data)
-        self.assertFalse('total_propagator' not in extended_pulse.data)
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'eigvals' in extended_pulse.data
+        assert 'eigvecs' in extended_pulse.data
+        assert 'propagators' in extended_pulse.data
+        assert 'total_propagator' in extended_pulse.data
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # override
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)], cache_diagonalization=False)
-        self.assertTrue('eigvals' not in extended_pulse.data)
-        self.assertTrue('eigvecs' not in extended_pulse.data)
-        self.assertTrue('propagators' not in extended_pulse.data)
+        assert 'eigvals' not in extended_pulse.data
+        assert 'eigvecs' not in extended_pulse.data
+        assert 'propagators' not in extended_pulse.data
         # Total_propagators is still cached
-        self.assertFalse('total_propagator' not in extended_pulse.data)
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'total_propagator' in extended_pulse.data
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # Get filter function for one pulse
         pulse_1.cache_filter_function(omega)
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)])
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # override
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)], cache_filter_function=True,
                                    omega=omega)
-        self.assertFalse('total_propagator_liouville' not in extended_pulse.data)
-        self.assertFalse('total_phases' not in extended_pulse.frequency_data)
-        self.assertFalse('control_matrix' not in extended_pulse.frequency_data)
-        self.assertFalse('filter_function' not in extended_pulse.frequency_data)
+        assert 'total_propagator_liouville' in extended_pulse.data
+        assert 'total_phases' in extended_pulse.frequency_data
+        assert 'control_matrix' in extended_pulse.frequency_data
+        assert 'filter_function' in extended_pulse.frequency_data
 
         # Get filter function for both
         pulse_2.cache_filter_function(omega)
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)])
-        self.assertFalse('total_propagator_liouville' not in extended_pulse.data)
-        self.assertFalse('total_phases' not in extended_pulse.frequency_data)
-        self.assertFalse('control_matrix' not in extended_pulse.frequency_data)
-        self.assertFalse('filter_function' not in extended_pulse.frequency_data)
+        assert 'total_propagator_liouville' in extended_pulse.data
+        assert 'total_phases' in extended_pulse.frequency_data
+        assert 'control_matrix' in extended_pulse.frequency_data
+        assert 'filter_function' in extended_pulse.frequency_data
 
         # override
         extended_pulse = ff.extend([(pulse_1, 0), (pulse_2, 1)], cache_filter_function=False)
-        self.assertTrue('total_propagator_liouville' not in extended_pulse.data)
-        self.assertTrue('total_phases' not in extended_pulse.frequency_data)
-        self.assertTrue('control_matrix' not in extended_pulse.frequency_data)
-        self.assertTrue('filter_function' not in extended_pulse.frequency_data)
+        assert 'total_propagator_liouville' not in extended_pulse.data
+        assert 'total_phases' not in extended_pulse.frequency_data
+        assert 'control_matrix' not in extended_pulse.frequency_data
+        assert 'filter_function' not in extended_pulse.frequency_data
 
         # Cannot extend with basis other than Pauli, if caching is forced it
         # should still work
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             extended_pulse = ff.extend([(pulse_3, 0), (pulse_3, 1)], omega=omega,
                                        cache_diagonalization=True, cache_filter_function=True)
-            self.assertFalse('eigvals' not in extended_pulse.data)
-            self.assertFalse('eigvecs' not in extended_pulse.data)
-            self.assertFalse('propagators' not in extended_pulse.data)
-            self.assertFalse('total_propagator' not in extended_pulse.data)
-            self.assertFalse('total_propagator_liouville' not in extended_pulse.data)
-            self.assertFalse('total_phases' not in extended_pulse.frequency_data)
-            self.assertFalse('control_matrix' not in extended_pulse.frequency_data)
-            self.assertFalse('filter_function' not in extended_pulse.frequency_data)
+            assert 'eigvals' in extended_pulse.data
+            assert 'eigvecs' in extended_pulse.data
+            assert 'propagators' in extended_pulse.data
+            assert 'total_propagator' in extended_pulse.data
+            assert 'total_propagator_liouville' in extended_pulse.data
+            assert 'total_phases' in extended_pulse.frequency_data
+            assert 'control_matrix' in extended_pulse.frequency_data
+            assert 'filter_function' in extended_pulse.frequency_data
 
     def test_accuracy(self):
         ID, X, Y, Z = util.paulis
@@ -1138,13 +1135,13 @@ class ExtensionTest(testutil.TestCase):
 
         # Test that mapping a pulse to itself returns the pulse itself and
         # issues a warning
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             pulse = ff.extend([(X_pulse, 0)])
-            self.assertIs(pulse, X_pulse)
+            assert pulse is X_pulse
 
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             pulse = ff.extend([(XZ_pulse, (0, 1))])
-            self.assertIs(pulse, XZ_pulse)
+            assert pulse is XZ_pulse
 
         # Test mapping two single-qubit pulses to a two-qubit pulse
         XZ_pulse_ext = ff.extend([
@@ -1152,14 +1149,14 @@ class ExtensionTest(testutil.TestCase):
             (Z_pulse, 1, {'X': 'IX', 'Y': 'IY', 'Z': 'IZ'})
         ])
 
-        self.assertEqual(XZ_pulse, XZ_pulse_ext)
-        self.assertCorrectDiagonalization(XZ_pulse_ext, atol=1e-14)
-        self.assertArrayAlmostEqual(XZ_pulse.data['propagators'],
-                                    XZ_pulse_ext.data['propagators'], atol=1e-10)
-        self.assertArrayAlmostEqual(XZ_pulse.frequency_data['control_matrix'],
-                                    XZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
-        self.assertArrayAlmostEqual(XZ_pulse.frequency_data['filter_function'],
-                                    XZ_pulse_ext.frequency_data['filter_function'], atol=1e-9)
+        assert XZ_pulse == XZ_pulse_ext
+        testutil.assert_correct_diagonalization(XZ_pulse_ext, atol=1e-14)
+        assert_allclose(XZ_pulse.data['propagators'],
+                        XZ_pulse_ext.data['propagators'], atol=1e-10)
+        assert_allclose(XZ_pulse.frequency_data['control_matrix'],
+                        XZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
+        assert_allclose(XZ_pulse.frequency_data['filter_function'],
+                        XZ_pulse_ext.frequency_data['filter_function'], atol=1e-9)
 
         # Test additional noise Hamiltonian
         add_H_n = list(zip((XXX,), np.ones((1, n_dt)), ['XXX']))
@@ -1171,14 +1168,14 @@ class ExtensionTest(testutil.TestCase):
             additional_noise_Hamiltonian=add_H_n
         )
 
-        self.assertEqual(XYZ_pulse, XYZ_pulse_ext)
-        self.assertCorrectDiagonalization(XYZ_pulse_ext, atol=1e-14)
-        self.assertArrayAlmostEqual(XYZ_pulse.data['propagators'],
-                                    XYZ_pulse_ext.data['propagators'], atol=1e-10)
-        self.assertArrayAlmostEqual(XYZ_pulse.frequency_data['control_matrix'],
-                                    XYZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
-        self.assertArrayAlmostEqual(XYZ_pulse.frequency_data['filter_function'],
-                                    XYZ_pulse_ext.frequency_data['filter_function'], atol=1e-9)
+        assert XYZ_pulse == XYZ_pulse_ext
+        testutil.assert_correct_diagonalization(XYZ_pulse_ext, atol=1e-14)
+        assert_allclose(XYZ_pulse.data['propagators'],
+                        XYZ_pulse_ext.data['propagators'], atol=1e-10)
+        assert_allclose(XYZ_pulse.frequency_data['control_matrix'],
+                        XYZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
+        assert_allclose(XYZ_pulse.frequency_data['filter_function'],
+                        XYZ_pulse_ext.frequency_data['filter_function'], atol=1e-9)
 
         # Test remapping a two-qubit pulse
         ZYX_pulse_ext = ff.extend(
@@ -1188,14 +1185,14 @@ class ExtensionTest(testutil.TestCase):
               {i: 'I' + i[0] + 'I' for i in Y_pulse.n_oper_identifiers})],
         )
 
-        self.assertEqual(ZYX_pulse, ZYX_pulse_ext)
-        self.assertCorrectDiagonalization(ZYX_pulse_ext, atol=1e-14)
-        self.assertArrayAlmostEqual(ZYX_pulse.data['propagators'],
-                                    ZYX_pulse_ext.data['propagators'], atol=1e-10)
-        self.assertArrayAlmostEqual(ZYX_pulse.frequency_data['control_matrix'],
-                                    ZYX_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
-        self.assertArrayAlmostEqual(ZYX_pulse.frequency_data['filter_function'],
-                                    ZYX_pulse_ext.frequency_data['filter_function'], atol=1e-9)
+        assert ZYX_pulse == ZYX_pulse_ext
+        testutil.assert_correct_diagonalization(ZYX_pulse_ext, atol=1e-14)
+        assert_allclose(ZYX_pulse.data['propagators'],
+                        ZYX_pulse_ext.data['propagators'], atol=1e-10)
+        assert_allclose(ZYX_pulse.frequency_data['control_matrix'],
+                        ZYX_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
+        assert_allclose(ZYX_pulse.frequency_data['filter_function'],
+                        ZYX_pulse_ext.frequency_data['filter_function'], atol=1e-9)
 
         XZXZ_pulse_ext = ff.extend([
             (XZ_pulse, (0, 1),
@@ -1203,14 +1200,14 @@ class ExtensionTest(testutil.TestCase):
             (XZ_pulse, (2, 3),
              {i: 'II' + i for i in XZ_pulse.n_oper_identifiers})
         ], cache_diagonalization=True)
-        self.assertEqual(XZXZ_pulse, XZXZ_pulse_ext)
-        self.assertCorrectDiagonalization(XZXZ_pulse_ext, atol=1e-14)
-        self.assertArrayAlmostEqual(XZXZ_pulse.data['propagators'],
-                                    XZXZ_pulse_ext.data['propagators'], atol=1e-10)
-        self.assertArrayAlmostEqual(XZXZ_pulse.frequency_data['control_matrix'],
-                                    XZXZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
-        self.assertArrayAlmostEqual(XZXZ_pulse.frequency_data['filter_function'],
-                                    XZXZ_pulse_ext.frequency_data['filter_function'], atol=1e-8)
+        assert XZXZ_pulse == XZXZ_pulse_ext
+        testutil.assert_correct_diagonalization(XZXZ_pulse_ext, atol=1e-14)
+        assert_allclose(XZXZ_pulse.data['propagators'],
+                        XZXZ_pulse_ext.data['propagators'], atol=1e-10)
+        assert_allclose(XZXZ_pulse.frequency_data['control_matrix'],
+                        XZXZ_pulse_ext.frequency_data['control_matrix'], atol=1e-9)
+        assert_allclose(XZXZ_pulse.frequency_data['filter_function'],
+                        XZXZ_pulse_ext.frequency_data['filter_function'], atol=1e-8)
 
         XZXZ_pulse_ext = ff.extend([
             (XZ_pulse, (0, 1),
@@ -1218,10 +1215,10 @@ class ExtensionTest(testutil.TestCase):
             (XZ_pulse, (2, 3),
              {i: 'II' + i for i in XZ_pulse.n_oper_identifiers})
         ], cache_diagonalization=False)
-        self.assertEqual(XZXZ_pulse, XZXZ_pulse_ext)
-        self.assertArrayAlmostEqual(XZXZ_pulse.data['total_propagator'],
-                                    XZXZ_pulse_ext.data['total_propagator'],
-                                    atol=1e-10)
+        assert XZXZ_pulse == XZXZ_pulse_ext
+        assert_allclose(XZXZ_pulse.data['total_propagator'],
+                        XZXZ_pulse_ext.data['total_propagator'],
+                        atol=1e-10)
 
         # Test merging with overlapping qubit ranges
         XXZZ_pulse_ext = ff.extend([
@@ -1232,14 +1229,14 @@ class ExtensionTest(testutil.TestCase):
              {i: 'I' + i[0] + 'I' + i[1]
               for i in XZ_pulse.n_oper_identifiers}),
         ])
-        self.assertEqual(XXZZ_pulse, XXZZ_pulse_ext)
-        self.assertCorrectDiagonalization(XXZZ_pulse_ext, atol=1e-14)
-        self.assertArrayAlmostEqual(XXZZ_pulse.data['propagators'],
-                                    XXZZ_pulse_ext.data['propagators'], atol=1e-10)
-        self.assertArrayAlmostEqual(XXZZ_pulse.frequency_data['control_matrix'],
-                                    XXZZ_pulse_ext.frequency_data['control_matrix'], atol=1e-10)
-        self.assertArrayAlmostEqual(XXZZ_pulse.frequency_data['filter_function'],
-                                    XXZZ_pulse_ext.frequency_data['filter_function'], atol=1e-8)
+        assert XXZZ_pulse == XXZZ_pulse_ext
+        testutil.assert_correct_diagonalization(XXZZ_pulse_ext, atol=1e-14)
+        assert_allclose(XXZZ_pulse.data['propagators'],
+                        XXZZ_pulse_ext.data['propagators'], atol=1e-10)
+        assert_allclose(XXZZ_pulse.frequency_data['control_matrix'],
+                        XXZZ_pulse_ext.frequency_data['control_matrix'], atol=1e-10)
+        assert_allclose(XXZZ_pulse.frequency_data['filter_function'],
+                        XXZZ_pulse_ext.frequency_data['filter_function'], atol=1e-8)
 
     def test_exceptions(self):
         X = util.paulis[1]
@@ -1257,40 +1254,40 @@ class ExtensionTest(testutil.TestCase):
         pulse_11 = ff.extend([[pulse_1, 0], [pulse_1, 1]])
         pulse_11.cache_filter_function(omega+1)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # qubit indices don't match on pulse that is remapped
             ff.extend([(pulse_11, (2, 1, 0))])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # wrong dimensions
             ff.extend([(pulse_1, (0, 1))])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # wrong dimensions
             ff.extend([(pulse_1, (0,))], d_per_qubit=3)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # wrong dimensions
             ff.extend([(pulse_11, (0,))])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # different dt
             ff.extend([(pulse_1, 0), [pulse_2, 1]])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # Multiple pulses mapped to same qubit
             ff.extend([(pulse_1, 0), [pulse_1, 0]])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # N < max(qubits)
             ff.extend([(pulse_1, 2)], N=2)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # cache_filter_function == True and unequal omega
             ff.extend([(pulse_1, 0), (pulse_11, (1, 2))],
                       cache_filter_function=True, omega=None)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # cache_diagonalization == False and additional_noise_Hamiltonian
             # is not None
             additional_noise_Hamiltonian = [[util.tensor(X, X), np.ones(n_dt)]]
@@ -1299,7 +1296,7 @@ class ExtensionTest(testutil.TestCase):
                 additional_noise_Hamiltonian=additional_noise_Hamiltonian
             )
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # additional noise Hamiltonian defines existing identifier
             additional_noise_Hamiltonian = [
                 [util.tensor(X, X), np.ones(n_dt), 'foo'],
@@ -1310,12 +1307,12 @@ class ExtensionTest(testutil.TestCase):
                 additional_noise_Hamiltonian=additional_noise_Hamiltonian
             )
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             ff.extend([(pulse_1, 1)],
                       additional_noise_Hamiltonian=[[util.tensor(X, X), np.ones(n_dt),
                                                      pulse_1.n_oper_identifiers[0] + '_1']])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # additional_noise_Hamiltonian has wrong dimensions
             additional_noise_Hamiltonian = [[util.tensor(X, X, X),
                                              np.ones(n_dt)]]
@@ -1324,20 +1321,20 @@ class ExtensionTest(testutil.TestCase):
                 additional_noise_Hamiltonian=additional_noise_Hamiltonian
             )
 
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             # Non-pauli basis
             ff.extend([(pulse_2, 0)])
 
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             # Different bases
             ff.extend([(pulse_1, 0), (pulse_3, 1)])
 
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             # Unknown basis
             ff.extend([(pulse_4, 1)])
 
 
-class RemappingTest(testutil.TestCase):
+class TestRemapping:
 
     def test_caching(self):
         pauli_pulse = testutil.rand_pulse_sequence(4, 1, 1, 4, 'Pauli')
@@ -1349,33 +1346,29 @@ class RemappingTest(testutil.TestCase):
         pauli_pulse.cleanup('all')
         remapped_pauli_pulse = ff.remap(pauli_pulse, (1, 0))
         for attr in attrs:
-            self.assertEqual(pauli_pulse.is_cached(attr),
-                             remapped_pauli_pulse.is_cached(attr))
+            assert pauli_pulse.is_cached(attr) == remapped_pauli_pulse.is_cached(attr)
 
         omega = util.get_sample_frequencies(pauli_pulse, n_samples=50)
         pauli_pulse.cache_filter_function(omega)
         remapped_pauli_pulse = ff.remap(pauli_pulse, (1, 0))
         for attr in attrs:
-            self.assertEqual(pauli_pulse.is_cached(attr),
-                             remapped_pauli_pulse.is_cached(attr))
+            assert pauli_pulse.is_cached(attr) == remapped_pauli_pulse.is_cached(attr)
 
         ggm_pulse.cleanup('all')
         remapped_ggm_pulse = ff.remap(ggm_pulse, (1, 0))
         for attr in attrs:
-            self.assertEqual(ggm_pulse.is_cached(attr),
-                             remapped_ggm_pulse.is_cached(attr))
+            assert ggm_pulse.is_cached(attr) == remapped_ggm_pulse.is_cached(attr)
 
         omega = util.get_sample_frequencies(ggm_pulse, n_samples=50)
         ggm_pulse.cache_filter_function(omega)
-        with self.assertWarns(UserWarning):
+        with pytest.warns(UserWarning):
             remapped_ggm_pulse = ff.remap(ggm_pulse, (1, 0))
 
         for attr in attrs[:-2]:
-            self.assertEqual(ggm_pulse.is_cached(attr),
-                             remapped_ggm_pulse.is_cached(attr))
+            assert ggm_pulse.is_cached(attr) == remapped_ggm_pulse.is_cached(attr)
 
         for attr in attrs[-2:]:
-            self.assertFalse(remapped_ggm_pulse.is_cached(attr))
+            assert not remapped_ggm_pulse.is_cached(attr)
 
     def test_accuracy(self):
         paulis = np.array(util.paulis)
@@ -1417,31 +1410,31 @@ class RemappingTest(testutil.TestCase):
                 }
             )
 
-            self.assertEqual(reordered_pulse, remapped_pulse)
-            self.assertArrayAlmostEqual(reordered_pulse.t, remapped_pulse.t)
-            self.assertEqual(reordered_pulse.d, remapped_pulse.d)
-            self.assertEqual(reordered_pulse.basis, remapped_pulse.basis)
-            self.assertArrayAlmostEqual(reordered_pulse.frequency_data['omega'],
-                                        remapped_pulse.omega)
-            self.assertArrayAlmostEqual(reordered_pulse.data['propagators'],
-                                        remapped_pulse.data['propagators'],
-                                        atol=1e-14)
-            self.assertArrayAlmostEqual(reordered_pulse.data['total_propagator'],
-                                        remapped_pulse.data['total_propagator'],
-                                        atol=1e-14)
-            self.assertArrayAlmostEqual(
+            assert reordered_pulse == remapped_pulse
+            assert_allclose(reordered_pulse.t, remapped_pulse.t)
+            assert reordered_pulse.d == remapped_pulse.d
+            assert reordered_pulse.basis == remapped_pulse.basis
+            assert_allclose(reordered_pulse.frequency_data['omega'],
+                            remapped_pulse.omega)
+            assert_allclose(reordered_pulse.data['propagators'],
+                            remapped_pulse.data['propagators'],
+                            atol=1e-14)
+            assert_allclose(reordered_pulse.data['total_propagator'],
+                            remapped_pulse.data['total_propagator'],
+                            atol=1e-14)
+            assert_allclose(
                 reordered_pulse.data['total_propagator_liouville'],
                 remapped_pulse.data['total_propagator_liouville'],
                 atol=1e-14
             )
-            self.assertArrayAlmostEqual(reordered_pulse.frequency_data['total_phases'],
-                                        remapped_pulse.frequency_data['total_phases'])
-            self.assertArrayAlmostEqual(reordered_pulse.frequency_data['control_matrix'],
-                                        remapped_pulse.frequency_data['control_matrix'],
-                                        atol=1e-12)
-            self.assertArrayAlmostEqual(reordered_pulse.frequency_data['filter_function'],
-                                        remapped_pulse.frequency_data['filter_function'],
-                                        atol=1e-12)
+            assert_allclose(reordered_pulse.frequency_data['total_phases'],
+                            remapped_pulse.frequency_data['total_phases'])
+            assert_allclose(reordered_pulse.frequency_data['control_matrix'],
+                            remapped_pulse.frequency_data['control_matrix'],
+                            atol=1e-12)
+            assert_allclose(reordered_pulse.frequency_data['filter_function'],
+                            remapped_pulse.frequency_data['filter_function'],
+                            atol=1e-12)
 
             # Test the eigenvalues and -vectors by the characteristic equation
-            self.assertCorrectDiagonalization(remapped_pulse, atol=1e-14)
+            testutil.assert_correct_diagonalization(remapped_pulse, atol=1e-14)

@@ -27,6 +27,7 @@ from random import sample
 
 import numpy as np
 import pytest
+from numpy.testing import assert_allclose
 
 import filter_functions as ff
 from filter_functions import numeric
@@ -46,7 +47,7 @@ complicated_pulse = testutil.rand_pulse_sequence(2, 100, 3, 3)
 two_qubit_pulse = testutil.rand_pulse_sequence(4, 1, 1, 6, btype='Pauli')
 
 
-class PlottingTest(testutil.TestCase):
+class TestPlotting:
 
     def test_plot_pulse_train(self):
         # Call with default args
@@ -74,7 +75,7 @@ class PlottingTest(testutil.TestCase):
         fig, ax, leg = plotting.plot_pulse_train(simple_pulse, cycler=cycle)
 
         # invalid identifier
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_pulse_train(complicated_pulse,
                                       c_oper_identifiers=['foo'],
                                       fig=fig, axes=ax)
@@ -124,7 +125,7 @@ class PlottingTest(testutil.TestCase):
         fig, ax, leg = plotting.plot_filter_function(simple_pulse, cycler=cycle)
 
         # invalid identifier
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_filter_function(complicated_pulse,
                                           n_oper_identifiers=['foo'],
                                           fig=fig, axes=ax)
@@ -166,7 +167,7 @@ class PlottingTest(testutil.TestCase):
         )
 
         # Exception if not pulse correl. FF is cached
-        with self.assertRaises(ff.util.CalculationError):
+        with pytest.raises(ff.util.CalculationError):
             plotting.plot_pulse_correlation_filter_function(simple_pulse)
 
         # Call with default args
@@ -193,7 +194,7 @@ class PlottingTest(testutil.TestCase):
                                                                        cycler=cycle)
 
         # invalid identifiers
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_pulse_correlation_filter_function(
                 concatenated_complicated_pulse,
                 n_oper_identifiers=['foo'], fig=fig, axes=ax
@@ -270,26 +271,26 @@ class PlottingTest(testutil.TestCase):
         )
 
         # neither K nor all of pulse, spectrum, omega given
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_cumulant_function(complicated_pulse, spectrum)
 
         # invalid identifiers
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_cumulant_function(complicated_pulse, spectrum, omega,
                                             n_oper_identifiers=['foo'])
 
         # K and identifiers given but unequal length
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_cumulant_function(cumulant_function=K,
                                             n_oper_identifiers=n_oper_identifiers[0])
 
         # number of basis_labels not correct
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_cumulant_function(complicated_pulse, spectrum, omega,
                                             basis_labels=basis_labels[:2])
 
         # grid too small
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_cumulant_function(complicated_pulse, spectrum, omega,
                                             grid=grid[:1])
 
@@ -311,10 +312,10 @@ class PlottingTest(testutil.TestCase):
 
         fig, ax = plt.subplots(1, 2)
         cfig, ax = plotting.plot_infidelity_convergence(n, infids, ax)
-        self.assertIs(cfig, fig)
+        assert cfig is fig
 
 
-class LaTeXRenderingTest(testutil.TestCase):
+class TestLaTeXRendering:
 
     def test_plot_filter_function(self):
         pulse = copy(simple_pulse)
@@ -328,7 +329,7 @@ class LaTeXRenderingTest(testutil.TestCase):
 @pytest.mark.skipif(
     qutip is None,
     reason='Skipping bloch sphere visualization tests for build without qutip')
-class BlochSphereVisualizationTest(testutil.TestCase):
+class TestBlochSphereVisualization:
 
     def test_get_bloch_vector(self):
         states = [qutip.rand_ket(2) for _ in range(10)]
@@ -337,7 +338,7 @@ class BlochSphereVisualizationTest(testutil.TestCase):
                                                       for state in states])
 
         for bv_qutip, bv_np in zip(bloch_vectors_qutip, bloch_vectors_np):
-            self.assertArrayAlmostEqual(bv_qutip, bv_np)
+            assert_allclose(bv_qutip, bv_np)
 
     def test_get_states_from_prop(self):
         P = testutil.rand_unit(2, 10)
@@ -351,13 +352,13 @@ class BlochSphereVisualizationTest(testutil.TestCase):
         states = plotting.get_states_from_prop(Q, psi0)
         states_np = plotting.get_states_from_prop(Q, psi0_np)
         states_0 = plotting.get_states_from_prop(Q)
-        self.assertArrayAlmostEqual(Q @ psi0_np, states)
-        self.assertArrayAlmostEqual(Q @ psi0_np, states_np)
-        self.assertArrayAlmostEqual(Q @ qutip.basis(2, 0).full(), states_0)
+        assert_allclose(Q @ psi0_np, states)
+        assert_allclose(Q @ psi0_np, states_np)
+        assert_allclose(Q @ qutip.basis(2, 0).full(), states_0)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.get_states_from_prop(Q, rng.standard_normal((3, 1, 2)))
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.get_states_from_prop(Q, rng.standard_normal((3, 4)))
 
     def test_plot_bloch_vector_evolution(self):
@@ -376,7 +377,7 @@ class BlochSphereVisualizationTest(testutil.TestCase):
         b = plotting.plot_bloch_vector_evolution(simple_pulse, cmap='viridis', add_cbar=True)
 
         # Check exceptions being raised
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.plot_bloch_vector_evolution(two_qubit_pulse)
 
         plt.close('all')
@@ -385,4 +386,4 @@ class BlochSphereVisualizationTest(testutil.TestCase):
         """Fix https://github.com/qutech/filter_functions/issues/41"""
         b = plotting.plot_bloch_vector_evolution(simple_pulse, return_Bloch=True)
         aspect = b.axes.get_box_aspect()
-        self.assertAlmostEqual(aspect.std(), 0)
+        assert aspect.std() == pytest.approx(0, abs=5e-8)

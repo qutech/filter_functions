@@ -21,6 +21,8 @@
 #     Contact email: j.teske@fz-juelich.de
 # =============================================================================
 import numpy as np
+import pytest
+from numpy.testing import assert_allclose
 from scipy import integrate
 
 import filter_functions as ff
@@ -45,7 +47,7 @@ def _get_derivative_integrals(d, E, eigval, dt, t0):
     return integral, integral_numeric.transpose(0, 3, 4, 1, 2)
 
 
-class GradientTest(testutil.TestCase):
+class TestGradient:
 
     def test_integration(self):
         """Compare integrals to numerical results."""
@@ -58,14 +60,14 @@ class GradientTest(testutil.TestCase):
 
         for i, (eigval, dt, t0) in enumerate(zip(pulse.eigvals, pulse.dt, pulse.t)):
             integral, integral_numeric = _get_derivative_integrals(d, E, eigval, dt, t0)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
         # excluding (most likely) zero
         E = testutil.rng.standard_normal(51)
 
         for i, (eigval, dt, t0) in enumerate(zip(pulse.eigvals, pulse.dt, pulse.t)):
             integral, integral_numeric = _get_derivative_integrals(d, E, eigval, dt, t0)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
     def test_gradient_calculation_variable_noise_coefficients(self):
 
@@ -87,7 +89,7 @@ class GradientTest(testutil.TestCase):
             c_id=['control1'], n_coeffs_deriv=n_coeffs_deriv,
             ctrl_amp_deriv=gradient_testutil.deriv_exchange_interaction
         )
-        self.assertArrayAlmostEqual(ana_grad, fin_diff_grad, rtol=1e-6, atol=1e-10)
+        assert_allclose(ana_grad, fin_diff_grad, rtol=1e-6, atol=1e-10)
 
     def test_n_coeffs_deriv_sorting(self):
         for _ in range(5):
@@ -138,19 +140,19 @@ class GradientTest(testutil.TestCase):
                 n_oper_identifiers=pulse.n_oper_identifiers[n_choice],
                 n_coeffs_deriv=n_coeffs_deriv[n_choice[:, None], c_choice]
             )
-            self.assertArrayAlmostEqual(
+            assert_allclose(
                 grad[np.ix_(n_oper_unsort_idx, np.arange(len(pulse)), c_oper_unsort_idx)],
                 grad_as_given
             )
-            self.assertArrayAlmostEqual(
+            assert_allclose(
                 grad[np.ix_(n_choice, np.arange(len(pulse)))],
                 grad_n_choice
             )
-            self.assertArrayAlmostEqual(
+            assert_allclose(
                 grad[np.ix_(np.arange(len(pulse.n_opers)), np.arange(len(pulse)), c_choice)],
                 grad_c_choice
             )
-            self.assertArrayAlmostEqual(
+            assert_allclose(
                 grad[np.ix_(n_choice, np.arange(len(pulse)), c_choice)],
                 grad_nc_choice
             )
@@ -173,7 +175,7 @@ class GradientTest(testutil.TestCase):
                 spectral_noise_density=gradient_testutil.one_over_f_noise,
                 c_id=[f'c{i}' for i in range(len(u_ctrl))], n_coeffs_deriv=None
             )
-            self.assertArrayAlmostEqual(ana_grad, fin_diff_grad, rtol=1e-5, atol=1e-7)
+            assert_allclose(ana_grad, fin_diff_grad, rtol=1e-5, atol=1e-7)
 
     def test_caching(self):
         """Make sure calculation works with or without cached intermediates."""
@@ -188,7 +190,7 @@ class GradientTest(testutil.TestCase):
             infid_nocache = ff.infidelity(pulse, spect, omega, cache_intermediates=False)
             infid_cache = ff.infidelity(pulse, spect, omega, cache_intermediates=True)
 
-            self.assertArrayAlmostEqual(infid_nocache, infid_cache)
+            assert_allclose(infid_nocache, infid_cache)
 
             cm_nocache = ff.gradient.calculate_derivative_of_control_matrix_from_scratch(
                 omega, pulse.propagators, pulse.eigvals, pulse.eigvecs, pulse.basis, pulse.t,
@@ -203,15 +205,15 @@ class GradientTest(testutil.TestCase):
                 intermediates=pulse.intermediates
             )
 
-            self.assertArrayAlmostEqual(cm_nocache, cm_cache)
+            assert_allclose(cm_nocache, cm_cache)
 
     def test_raises(self):
         pulse = testutil.rand_pulse_sequence(2, 3)
         omega = ff.util.get_sample_frequencies(pulse, n_samples=13)
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             ff.infidelity_derivative(pulse, 1/omega, omega, control_identifiers=['long string'])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             pulse.get_filter_function_derivative(
                 omega,
                 n_coeffs_deriv=testutil.rng.normal(size=(2, 5, 10))

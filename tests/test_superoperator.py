@@ -23,6 +23,8 @@ This module tests the superoperator module.
 """
 
 import numpy as np
+import pytest
+from numpy.testing import assert_allclose, assert_array_equal
 
 import filter_functions as ff
 from filter_functions import superoperator
@@ -30,7 +32,7 @@ from tests import testutil
 from tests.testutil import rng
 
 
-class SuperoperatorTest(testutil.TestCase):
+class TestSuperoperator:
 
     def test_liouville_representation(self):
         """Test the calculation of the transfer matrix"""
@@ -50,11 +52,11 @@ class SuperoperatorTest(testutil.TestCase):
             U_liouville = superoperator.liouville_representation(U, basis)
 
             # should have dimension d^2 x d^2
-            self.assertEqual(U_liouville.shape, (U.shape[0], d**2, d**2))
+            assert U_liouville.shape == (U.shape[0], d**2, d**2)
             # Real
-            self.assertTrue(np.isreal(U_liouville).all())
+            assert np.isreal(U_liouville).all()
             # Hermitian for unitary input
-            self.assertArrayAlmostEqual(
+            assert_allclose(
                 U_liouville.swapaxes(-1, -2) @ U_liouville,
                 np.tile(np.eye(d**2), (U.shape[0], 1, 1)),
                 atol=5*np.finfo(float).eps*d**2
@@ -63,15 +65,15 @@ class SuperoperatorTest(testutil.TestCase):
             if d == 2:
                 U_liouville = superoperator.liouville_representation(
                     ff.util.paulis[1:], basis)
-                self.assertArrayAlmostEqual(U_liouville[0],
-                                            np.diag([1, 1, -1, -1]),
-                                            atol=basis._atol)
-                self.assertArrayAlmostEqual(U_liouville[1],
-                                            np.diag([1, -1, 1, -1]),
-                                            atol=basis._atol)
-                self.assertArrayAlmostEqual(U_liouville[2],
-                                            np.diag([1, -1, -1, 1]),
-                                            atol=basis._atol)
+                assert_allclose(U_liouville[0],
+                                np.diag([1, 1, -1, -1]),
+                                atol=basis._atol)
+                assert_allclose(U_liouville[1],
+                                np.diag([1, -1, 1, -1]),
+                                atol=basis._atol)
+                assert_allclose(U_liouville[2],
+                                np.diag([1, -1, -1, 1]),
+                                atol=basis._atol)
 
     def test_liouville_to_choi(self):
         """Test converting Liouville superops to choi matrices."""
@@ -87,8 +89,8 @@ class SuperoperatorTest(testutil.TestCase):
             U_sup = superoperator.liouville_representation(U, basis)
             choi = superoperator.liouville_to_choi(U_sup, basis).view(ff.Basis)
 
-            self.assertTrue(choi.isherm)
-            self.assertArrayAlmostEqual(np.einsum('...ii', choi), d)
+            assert choi.isherm
+            assert_allclose(np.einsum('...ii', choi), d)
 
             pulse = testutil.rand_pulse_sequence(d, 1)
             omega = ff.util.get_sample_frequencies(pulse)
@@ -97,8 +99,8 @@ class SuperoperatorTest(testutil.TestCase):
             U_sup = ff.error_transfer_matrix(pulse, S, omega)
             choi = superoperator.liouville_to_choi(U_sup, basis).view(ff.Basis)
 
-            self.assertTrue(choi.isherm)
-            self.assertAlmostEqual(np.einsum('ii', choi), d)
+            assert choi.isherm
+            assert np.einsum('ii', choi) == pytest.approx(d, abs=5e-8)
 
     def test_liouville_is_CP(self):
         def partial_transpose(A):
@@ -110,7 +112,7 @@ class SuperoperatorTest(testutil.TestCase):
         basis = ff.Basis.pauli(2)
         Phi = ff.basis.expand(partial_transpose(basis), basis).T
         CP = superoperator.liouville_is_CP(Phi, basis)
-        self.assertFalse(CP)
+        assert not CP
 
         for d in rng.integers(2, 9, (15,)):
             # unitary channel
@@ -126,14 +128,14 @@ class SuperoperatorTest(testutil.TestCase):
 
             _CP = superoperator.liouville_is_CP(U_sup, basis, False)
 
-            self.assertArrayEqual(CP, _CP)
-            self.assertTrue(np.all(CP))
+            assert_array_equal(CP, _CP)
+            assert np.all(CP)
             if U_sup.ndim == 2:
-                self.assertIsInstance(CP, (bool, np.bool_))
+                assert isinstance(CP, (bool, np.bool_))
             else:
-                self.assertEqual(CP.shape[0], U_sup.shape[0])
+                assert CP.shape[0] == U_sup.shape[0]
             # Only one nonzero eigenvalue
-            self.assertArrayAlmostEqual(D[..., :-1], 0, atol=basis._atol)
+            assert_allclose(D[..., :-1], 0, atol=basis._atol)
 
             pulse = testutil.rand_pulse_sequence(d, 1)
             omega = ff.util.get_sample_frequencies(pulse)
@@ -142,8 +144,8 @@ class SuperoperatorTest(testutil.TestCase):
             U_sup = ff.error_transfer_matrix(pulse, S, omega)
             CP = superoperator.liouville_is_CP(U_sup, pulse.basis)
 
-            self.assertTrue(np.all(CP))
-            self.assertIsInstance(CP, (bool, np.bool_))
+            assert np.all(CP)
+            assert isinstance(CP, (bool, np.bool_))
 
     def test_liouville_is_cCP(self):
         for d in rng.integers(2, 9, (15,)):
@@ -162,15 +164,15 @@ class SuperoperatorTest(testutil.TestCase):
             cCP, (D, V) = superoperator.liouville_is_cCP(H_sup, basis, True)
             _cCP = superoperator.liouville_is_cCP(H_sup, basis, False)
 
-            self.assertArrayEqual(cCP, _cCP)
-            self.assertTrue(np.all(cCP))
+            assert_array_equal(cCP, _cCP)
+            assert np.all(cCP)
             if H_sup.ndim == 2:
-                self.assertIsInstance(cCP, (bool, np.bool_))
+                assert isinstance(cCP, (bool, np.bool_))
             else:
-                self.assertEqual(cCP.shape[0], H_sup.shape[0])
-            self.assertArrayAlmostEqual(D, 0, atol=1e-14)
-            self.assertTrue(ff.util.oper_equiv(V, np.eye(d**2)[None, :, :],
-                                               normalized=True))
+                assert cCP.shape[0] == H_sup.shape[0]
+            assert_allclose(D, 0, atol=1e-14)
+            assert ff.util.oper_equiv(V, np.eye(d**2)[None, :, :],
+                                      normalized=True)
 
             pulse = testutil.rand_pulse_sequence(d, 1)
             omega = ff.util.get_sample_frequencies(pulse)
@@ -180,8 +182,8 @@ class SuperoperatorTest(testutil.TestCase):
             cCP = superoperator.liouville_is_cCP(K_sup, pulse.basis, False,
                                                  atol=1e-13)
 
-            self.assertTrue(np.all(cCP))
+            assert np.all(cCP)
             if K_sup.ndim == 2:
-                self.assertIsInstance(cCP, (bool, np.bool_))
+                assert isinstance(cCP, (bool, np.bool_))
             else:
-                self.assertEqual(cCP.shape[0], K_sup.shape[0])
+                assert cCP.shape[0] == K_sup.shape[0]

@@ -24,6 +24,8 @@ This module tests if the package produces the correct results numerically.
 from copy import copy
 
 import numpy as np
+import pytest
+from numpy.testing import assert_allclose, assert_array_equal
 from scipy import integrate
 from scipy import linalg as sla
 
@@ -70,7 +72,7 @@ def _get_integrals_second_order(d, E, eigval, dt, t0):
     return integral, integral_numeric
 
 
-class PrecisionTest(testutil.TestCase):
+class TestPrecision:
 
     def test_FID(self):
         """FID"""
@@ -83,7 +85,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = FID_pulse.get_filter_function(omega).squeeze()*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.FID(omega*tau), atol=1e-10)
+        assert_allclose(F, analytic.FID(omega*tau), atol=1e-10)
 
     def test_SE(self):
         """Spin echo"""
@@ -100,7 +102,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = SE_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.SE(omega*tau), atol=1e-10)
+        assert_allclose(F, analytic.SE(omega*tau), atol=1e-10)
 
         # Test again with a factor of one between the noise operators and
         # coefficients
@@ -111,7 +113,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = SE_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.SE(omega*tau), atol=1e-10)
+        assert_allclose(F, analytic.SE(omega*tau), atol=1e-10)
 
     def test_6_pulse_CPMG(self):
         """6-pulse CPMG"""
@@ -128,7 +130,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = CPMG_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.CPMG(omega*tau, n), atol=1e-10)
+        assert_allclose(F, analytic.CPMG(omega*tau, n), atol=1e-10)
 
     def test_6_pulse_UDD(self):
         """6-pulse UDD"""
@@ -145,7 +147,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = UDD_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.UDD(omega*tau, n), atol=1e-10)
+        assert_allclose(F, analytic.UDD(omega*tau, n), atol=1e-10)
 
     def test_6_pulse_PDD(self):
         """6-pulse PDD"""
@@ -162,7 +164,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = PDD_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.PDD(omega*tau, n), atol=1e-10)
+        assert_allclose(F, analytic.PDD(omega*tau, n), atol=1e-10)
 
     def test_5_pulse_CDD(self):
         """5-pulse CDD"""
@@ -179,7 +181,7 @@ class PrecisionTest(testutil.TestCase):
         # Comparison to filter function defined with omega**2
         F = CDD_pulse.get_filter_function(omega)[0, 0]*omega**2
 
-        self.assertArrayAlmostEqual(F, analytic.CDD(omega*tau, n), atol=1e-10)
+        assert_allclose(F, analytic.CDD(omega*tau, n), atol=1e-10)
 
     def test_diagonalization_cnot(self):
         """CNOT"""
@@ -208,12 +210,12 @@ class PrecisionTest(testutil.TestCase):
         phase_eq = ff.util.oper_equiv(cnot_subspace.total_propagator[1:5, 1:5],
                                       cnot_mat, eps=1e-9)
 
-        self.assertTrue(phase_eq[0])
+        assert phase_eq[0]
 
         phase_eq = ff.util.oper_equiv(cnot.total_propagator[np.ix_(*subspace)][1:5, 1:5],
                                       cnot_mat, eps=1e-9)
 
-        self.assertTrue(phase_eq[0])
+        assert phase_eq[0]
 
     def test_FID_second_order(self):
         def FF2(omega):
@@ -250,11 +252,11 @@ class PrecisionTest(testutil.TestCase):
         mask = np.zeros_like(delta_single, dtype=bool)
         mask[0, ix, ix] = True
 
-        self.assertArrayAlmostEqual(delta_single, delta_piecewise, atol=1e-14)
-        self.assertArrayAlmostEqual(delta_single[mask], sigma**2 * tau / 2, rtol=1e-3)
-        self.assertArrayAlmostEqual(delta_single[~mask], 0, atol=1e-12)
-        self.assertArrayAlmostEqual(filter_function[0, 0, ix, ix, 502:], FF2(omega[502:]))
-        self.assertArrayAlmostEqual(util.integrate(filter_function.imag, omega), 0, atol=1e-14)
+        assert_allclose(delta_single, delta_piecewise, atol=1e-14)
+        assert_allclose(delta_single[mask], sigma**2 * tau / 2, rtol=1e-3)
+        assert_allclose(delta_single[~mask], 0, atol=1e-12)
+        assert_allclose(filter_function[0, 0, ix, ix, 502:], FF2(omega[502:]))
+        assert_allclose(util.integrate(filter_function.imag, omega), 0, atol=1e-14)
 
         # quasistatic noise limit
         omega = np.array([-1e-15, 0, 1e-15])/tau
@@ -265,11 +267,11 @@ class PrecisionTest(testutil.TestCase):
         mask = np.zeros_like(delta_single, dtype=bool)
         mask[0, ix, ix] = True
 
-        self.assertArrayAlmostEqual(delta_single, delta_piecewise, atol=1e-14)
-        self.assertArrayAlmostEqual(delta_single[mask], sigma**2 * tau**2 / 2, rtol=1e-10)
-        self.assertArrayAlmostEqual(delta_single[~mask], 0, atol=1e-12)
-        self.assertArrayAlmostEqual(filter_function[0, 0, ix, ix, 2], FF2(omega[2]))
-        self.assertArrayAlmostEqual(util.integrate(filter_function.imag, omega), 0, atol=1e-14)
+        assert_allclose(delta_single, delta_piecewise, atol=1e-14)
+        assert_allclose(delta_single[mask], sigma**2 * tau**2 / 2, rtol=1e-10)
+        assert_allclose(delta_single[~mask], 0, atol=1e-12)
+        assert_allclose(filter_function[0, 0, ix, ix, 2], FF2(omega[2]))
+        assert_allclose(util.integrate(filter_function.imag, omega), 0, atol=1e-14)
 
     def test_infidelity_cnot(self):
         """Compare infidelity to monte carlo results"""
@@ -306,9 +308,9 @@ class PrecisionTest(testutil.TestCase):
             K = numeric.calculate_cumulant_function(cnot_full, S, omega, identifiers[:3])
             infid_P = - np.trace(K[:, :16, :16], axis1=1, axis2=2).real/4**2
 
-            self.assertLessEqual(np.abs(1 - (infid.sum()/MC)), 0.10)
-            self.assertLessEqual(np.abs(1 - (infid_P.sum()/MC)), 0.10)
-            self.assertLessEqual(infid.sum(), xi**2/4)
+            assert np.abs(1 - (infid.sum()/MC)) <= 0.10
+            assert np.abs(1 - (infid_P.sum()/MC)) <= 0.10
+            assert infid.sum() <= xi**2/4
 
     def test_calculation_with_unitaries(self):
         for d, G in zip(rng.integers(2, 9, (11,)), rng.integers(2, 11, (11,))):
@@ -332,9 +334,9 @@ class PrecisionTest(testutil.TestCase):
                 pulse.n_opers, pulse.n_coeffs, pulse.dt, pulse.t
             ) for pulse in pulses])
 
-            self.assertArrayAlmostEqual(ff.basis.expand(B_atomic, pulse.basis),
-                                        R_atomic.transpose(0, 3, 1, 2),
-                                        atol=1e-14)
+            assert_allclose(ff.basis.expand(B_atomic, pulse.basis),
+                            R_atomic.transpose(0, 3, 1, 2),
+                            atol=1e-14)
 
             B = numeric.calculate_noise_operators_from_atomic(
                 np.array([pulse.get_total_phases(omega) for pulse in pulses]),
@@ -348,9 +350,9 @@ class PrecisionTest(testutil.TestCase):
                 np.array([pulse.total_propagator_liouville for pulse in pulses])
             )
 
-            self.assertArrayAlmostEqual(ff.basis.expand(B, pulse.basis),
-                                        R.transpose(2, 0, 1),
-                                        atol=1e-14)
+            assert_allclose(ff.basis.expand(B, pulse.basis),
+                            R.transpose(2, 0, 1),
+                            atol=1e-14)
 
     def test_integrals_against_numeric(self):
         """Test the private function used to set up the integrand."""
@@ -406,8 +408,8 @@ class PrecisionTest(testutil.TestCase):
                                          control_matrix=None,
                                          filter_function=F)
 
-            self.assertArrayAlmostEqual(R_1, R_2)
-            self.assertArrayAlmostEqual(R_1, F_1)
+            assert_allclose(R_1, R_2)
+            assert_allclose(R_1, F_1)
 
             R_1 = numeric._get_integrand(S, omega, idx,
                                          which_pulse='correlations',
@@ -425,8 +427,8 @@ class PrecisionTest(testutil.TestCase):
                                          control_matrix=None,
                                          filter_function=F_pc)
 
-            self.assertArrayAlmostEqual(R_1, R_2)
-            self.assertArrayAlmostEqual(R_1, F_1)
+            assert_allclose(R_1, R_2)
+            assert_allclose(R_1, F_1)
 
             R_1 = numeric._get_integrand(S, omega, idx,
                                          which_pulse='total',
@@ -444,8 +446,8 @@ class PrecisionTest(testutil.TestCase):
                                          control_matrix=None,
                                          filter_function=F_kl)
 
-            self.assertArrayAlmostEqual(R_1, R_2)
-            self.assertArrayAlmostEqual(R_1, F_1)
+            assert_allclose(R_1, R_2)
+            assert_allclose(R_1, F_1)
 
             R_1 = numeric._get_integrand(S, omega, idx,
                                          which_pulse='correlations',
@@ -463,8 +465,8 @@ class PrecisionTest(testutil.TestCase):
                                          control_matrix=None,
                                          filter_function=F_pc_kl)
 
-            self.assertArrayAlmostEqual(R_1, R_2)
-            self.assertArrayAlmostEqual(R_1, F_1)
+            assert_allclose(R_1, R_2)
+            assert_allclose(R_1, F_1)
 
     def test_integration(self):
         """Compare integrals to numerical results."""
@@ -477,20 +479,20 @@ class PrecisionTest(testutil.TestCase):
 
         for i, (eigval, dt, t) in enumerate(zip(pulse.eigvals, pulse.dt, pulse.t)):
             integral, integral_numeric = _get_integrals_first_order(d, E, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
             integral, integral_numeric = _get_integrals_second_order(d, E, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
         # excluding (most likely) zero but including a very small frequency
         E = np.insert(testutil.rng.standard_normal(51), 0, 1e-10)
 
         for i, (eigval, dt, t) in enumerate(zip(pulse.eigvals, pulse.dt, pulse.t)):
             integral, integral_numeric = _get_integrals_first_order(d, E, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
             integral, integral_numeric = _get_integrals_second_order(d, E, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
     def test_integration_edge_cases(self):
         pulse = testutil.rand_pulse_sequence(testutil.rng.integers(2, 10),
@@ -503,10 +505,10 @@ class PrecisionTest(testutil.TestCase):
             omega[0] -= 1e-10
             omega[2] += 1e-10
             integral, integral_numeric = _get_integrals_first_order(pulse.d, omega, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
             integral, integral_numeric = _get_integrals_second_order(pulse.d, omega, eigval, dt, t)
-            self.assertArrayAlmostEqual(integral, integral_numeric, atol=1e-4)
+            assert_allclose(integral, integral_numeric, atol=1e-4)
 
     def test_infidelity(self):
         """Benchmark infidelity results against previous version's results"""
@@ -554,67 +556,67 @@ class PrecisionTest(testutil.TestCase):
             for spec in spectra:
                 S = spec(S0, omega)
                 infids = ff.infidelity(pulse, S, omega, n_oper_identifiers=['B_0', 'B_2'])
-                self.assertArrayAlmostEqual(infids, ref_infids[count], atol=1e-12)
+                assert_allclose(infids, ref_infids[count], atol=1e-12)
                 if S.ndim == 3:
                     # Diagonal of the infidelity matrix should correspond to
                     # uncorrelated terms
                     uncorrelated_infids = ff.infidelity(pulse, S[range(2), range(2)], omega,
                                                         n_oper_identifiers=['B_0', 'B_2'])
-                    self.assertArrayAlmostEqual(np.diag(infids), uncorrelated_infids)
+                    assert_allclose(np.diag(infids), uncorrelated_infids)
                     # Infidelity matrix should be hermitian
-                    self.assertArrayEqual(infids, infids.conj().T)
+                    assert_array_equal(infids, infids.conj().T)
 
                 count += 1
 
         # Check raises
-        with self.assertRaises(TypeError):
+        with pytest.raises(TypeError):
             # spectrum not callable
             ff.infidelity(pulse, 2, omega, test_convergence=True)
 
-        with self.assertRaises(TypeError):
+        with pytest.raises(TypeError):
             # omega not dict
             ff.infidelity(pulse, lambda x: x, 2, test_convergence=True)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # omega['spacing'] not in ('linear', 'log')
             ff.infidelity(pulse, lambda x: x, {'spacing': 2}, test_convergence=True)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # which not total or correlation
             ff.infidelity(pulse, spectra[0](S0, omega), omega, which=2)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S wrong dimensions
             ff.infidelity(pulse, spectra[0](S0, omega)[:10], omega)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S wrong dimensions
             ff.infidelity(pulse, spectra[3](S0, omega), omega,
                           n_oper_identifiers=['B_0', 'B_1', 'B_2'])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S wrong dimensions
             ff.infidelity(pulse, spectra[4](S0, omega)[:, [0]], omega, n_oper_identifiers=['B_0'])
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S wrong dimensions
             ff.infidelity(pulse, rng.standard_normal((2, 3, 4, len(omega))), omega)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S wrong dimensions
             ff.infidelity(testutil.rand_pulse_sequence(2, 3, n_nops=2),
                           rng.standard_normal((3, 2, 2, len(omega))), omega)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S cross-correlated but not hermitian
             ff.infidelity(testutil.rand_pulse_sequence(2, 3, n_nops=2),
                           rng.standard_normal((2, 2, len(omega))), omega)
 
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             # S 'cross-correlated' but not hermitian
             ff.infidelity(pulse, (1 + 1j)*rng.standard_normal((1, 1, len(omega))), omega)
 
-        with self.assertRaises(NotImplementedError):
+        with pytest.raises(NotImplementedError):
             # smallness parameter for correlated noise source
             ff.infidelity(pulse, spectra[4](S0, omega), omega, n_oper_identifiers=['B_0', 'B_2'],
                           return_smallness=True)
@@ -624,14 +626,14 @@ class PrecisionTest(testutil.TestCase):
         pulse_nontraceless = copy(pulse_traceless)
         pulse_nontraceless.basis = ff.Basis.from_partial(np.diag([1., 1., 0.]))
 
-        self.assertFalse(pulse_nontraceless.basis.istraceless)
+        assert not pulse_nontraceless.basis.istraceless
 
         omega = util.get_sample_frequencies(pulse_traceless, 300)
         spect = 1e-3/omega
 
         infid_traceless = ff.infidelity(pulse_traceless, spect, omega)
         infid_nontraceless = ff.infidelity(pulse_nontraceless, spect, omega)
-        self.assertArrayAlmostEqual(infid_traceless, infid_nontraceless)
+        assert_allclose(infid_traceless, infid_nontraceless)
 
         pulse_traceless_concat = ff.concatenate([pulse_traceless, pulse_traceless],
                                                 calc_pulse_correlation_FF=True,
@@ -642,7 +644,7 @@ class PrecisionTest(testutil.TestCase):
         infid_traceless = ff.infidelity(pulse_traceless_concat, spect, omega, which='correlations')
         infid_nontraceless = ff.infidelity(pulse_nontraceless_concat, spect, omega,
                                            which='correlations')
-        self.assertArrayAlmostEqual(infid_traceless, infid_nontraceless)
+        assert_allclose(infid_traceless, infid_nontraceless)
 
     def test_single_qubit_error_transfer_matrix(self):
         """Test the calculation of the single-qubit transfer matrix"""
@@ -680,16 +682,16 @@ class PrecisionTest(testutil.TestCase):
                       + np.einsum('...kl,kijl->...ij', Gamma, traces))/2
                 U_onfoot = sla.expm(K.sum(tuple(range(K.ndim - 2))))
                 U_from_K = ff.error_transfer_matrix(cumulant_function=K)
-                self.assertArrayAlmostEqual(Up, U)
-                self.assertArrayAlmostEqual(U, U_onfoot, atol=1e-14)
-                self.assertArrayAlmostEqual(U_from_K, U_onfoot)
+                assert_allclose(Up, U)
+                assert_allclose(U, U_onfoot, atol=1e-14)
+                assert_allclose(U_from_K, U_onfoot)
                 if traceless:
                     # Simplified fidelity calculation relies on traceless n_opers
                     I_fidelity = ff.infidelity(pulse, S, omega)
                     I_decayamps = -np.einsum('...ii', K)/d**2
                     I_transfer = 1 - np.einsum('...ii', U)/d**2
-                    self.assertArrayAlmostEqual(I_fidelity, I_decayamps)
-                    self.assertArrayAlmostEqual(
+                    assert_allclose(I_fidelity, I_decayamps)
+                    assert_allclose(
                         I_transfer, I_fidelity.sum(), rtol=1e-4, atol=1e-10)
 
                 # second order
@@ -700,12 +702,12 @@ class PrecisionTest(testutil.TestCase):
                 U = ff.error_transfer_matrix(pulse, S, omega, second_order=True)
                 U_onfoot = sla.expm(K.sum(tuple(range(K.ndim - 2))))
                 U_from_K = ff.error_transfer_matrix(cumulant_function=K)
-                self.assertArrayAlmostEqual(U, U_onfoot, atol=1e-14)
-                self.assertArrayAlmostEqual(U_from_K, U_onfoot)
+                assert_allclose(U, U_onfoot, atol=1e-14)
+                assert_allclose(U_from_K, U_onfoot)
                 if traceless:
                     # Simplified fidelity calculation relies on traceless n_opers
                     I_transfer = 1 - np.einsum('...ii', U)/d**2
-                    self.assertArrayAlmostEqual(
+                    assert_allclose(
                         I_transfer, I_fidelity.sum(), rtol=1e-4, atol=1e-10)
 
     def test_multi_qubit_error_transfer_matrix(self):
@@ -738,6 +740,6 @@ class PrecisionTest(testutil.TestCase):
                 I_fidelity = ff.infidelity(pulse, S, omega)
                 I_transfer = 1 - np.einsum('...ii', U)/d**2
                 I_transfer_2 = 1 - np.einsum('...ii', U2)/d**2
-                self.assertArrayAlmostEqual(Up, U)
-                self.assertArrayAlmostEqual(I_transfer, I_fidelity.sum(), atol=1e-4)
-                self.assertArrayAlmostEqual(I_transfer_2, I_fidelity.sum(), atol=1e-4)
+                assert_allclose(Up, U)
+                assert_allclose(I_transfer, I_fidelity.sum(), atol=1e-4)
+                assert_allclose(I_transfer_2, I_fidelity.sum(), atol=1e-4)
