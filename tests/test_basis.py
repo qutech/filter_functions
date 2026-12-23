@@ -35,412 +35,398 @@ from filter_functions import util
 from tests import testutil
 from tests.testutil import rng
 
-from . import qutip
+
+def test_basis_constructor():
+    """Test the constructor for several failure modes"""
+    # Constructing from given elements should check for __getitem__
+    with pytest.raises(TypeError):
+        _ = ff.Basis(1)
+
+    # All elements should be either sparse, Qobj, or ndarray
+    elems = [util.paulis[1], COO.from_numpy(util.paulis[3]), [[0, 1], [1, 0]]]
+    with pytest.raises(TypeError):
+        _ = ff.Basis(elems)
+
+    # Too many elements
+    with pytest.raises(ValueError):
+        _ = ff.Basis(rng.standard_normal((5, 2, 2)))
+
+    # Non traceless elems but traceless basis requested
+    with pytest.raises(ValueError):
+        _ = ff.Basis.from_partial(np.ones((2, 2)), traceless=True)
+
+    # Incorrect number of labels for default constructor
+    with pytest.raises(ValueError):
+        _ = ff.Basis(util.paulis, labels=['a', 'b', 'c'])
+
+    # Incorrect number of labels for from_partial constructor
+    with pytest.raises(ValueError):
+        _ = ff.Basis.from_partial(util.paulis[:2], labels=['a', 'b', 'c'])
+
+    # from_partial constructor should move identity label to the front
+    basis = ff.Basis.from_partial([util.paulis[1], util.paulis[0]], labels=['x', 'i'])
+    assert basis.labels[:2] == ['i', 'x']
+    assert basis.labels[2:] == ['$C_{2}$', '$C_{3}$']
+
+    # from_partial constructor should copy labels if it can
+    partial_basis = ff.Basis.pauli(1)[[1, 3]]
+    partial_basis.labels = [partial_basis.labels[1], partial_basis.labels[3]]
+    basis = ff.Basis.from_partial(partial_basis)
+    assert basis.labels[:2] == partial_basis.labels
+    assert basis.labels[2:] == ['$C_{2}$', '$C_{3}$']
+
+    # Default constructor should return 3d array also for single 2d element
+    basis = ff.Basis(rng.standard_normal((2, 2)))
+    assert basis.shape == (1, 2, 2)
+
+    # from_partial constructor should return same basis for 2d or 3d input
+    elems = testutil.rand_herm(3)
+    basis1 = ff.Basis.from_partial(elems, labels=['weif'])
+    basis2 = ff.Basis.from_partial(elems.squeeze(), labels=['weif'])
+    assert basis1 == basis2
+
+    # Calling with only the identity should work with traceless true or false
+    assert ff.Basis(np.eye(2), traceless=False) == ff.Basis(np.eye(2), traceless=True)
+
+    # Constructing a basis from a basis should work
+    _ = ff.Basis(ff.Basis.ggm(2)[1:])
+
+    # Constructing should not change the elements
+    elems = rng.standard_normal((6, 3, 3))
+    basis = ff.Basis(elems)
+    assert_array_equal(elems, basis)
 
 
-class TestBasis:
+def test_basis_properties():
+    """Basis orthonormal and of correct dimensions"""
+    d = rng.integers(2, 17)
+    n = rng.integers(1, 5)
 
-    def test_basis_constructor(self):
-        """Test the constructor for several failure modes"""
-        # Constructing from given elements should check for __getitem__
-        with pytest.raises(TypeError):
-            _ = ff.Basis(1)
+    ggm_basis = ff.Basis.ggm(d)
+    pauli_basis = ff.Basis.pauli(n)
+    from_partial_basis = ff.Basis.from_partial(testutil.rand_herm(d), traceless=False)
+    custom_basis = ff.Basis(testutil.rand_herm_traceless(d))
+    custom_basis /= np.linalg.norm(custom_basis, ord='fro', axis=(-1, -2))
 
-        # All elements should be either sparse, Qobj, or ndarray
-        elems = [util.paulis[1], COO.from_numpy(util.paulis[3]), [[0, 1], [1, 0]]]
-        with pytest.raises(TypeError):
-            _ = ff.Basis(elems)
+    btypes = ('Pauli', 'GGM', 'From partial', 'Custom')
+    bases = (pauli_basis, ggm_basis, from_partial_basis, custom_basis)
+    for btype, base in zip(btypes, bases):
+        base.tidyup(eps_scale=0)
+        assert base == base
+        assert not (base == ff.Basis.ggm(d+1))
+        assert btype == base.btype
+        if not btype == 'Pauli':
+            assert d == base.d
+            # Check if __contains__ works as expected
+            assert base[rng.integers(0, len(base))] in base
+        else:
+            assert 2**n == base.d
+            # Check if __contains__ works as expected
+            assert base[rng.integers(0, len(base))] in base
+        # Check if all elements of each basis are orthonormal and hermitian
+        assert_array_equal(base.T, base.view(np.ndarray).swapaxes(-1, -2))
+        assert base.isnorm
+        assert base.isorthogonal
+        assert base.isorthonorm
+        assert base.isherm
+        # Check if basis spans the whole space and all elems are traceless
+        if not btype == 'From partial':
+            assert base.istraceless
+        else:
+            assert not base.istraceless
 
-        # Too many elements
-        with pytest.raises(ValueError):
-            _ = ff.Basis(rng.standard_normal((5, 2, 2)))
+        if not btype == 'Custom':
+            assert base.iscomplete
+        else:
+            assert not base.iscomplete
 
-        # Non traceless elems but traceless basis requested
-        with pytest.raises(ValueError):
-            _ = ff.Basis.from_partial(np.ones((2, 2)), traceless=True)
+        # Check sparse representation
+        assert_array_equal(base.sparse.todense(), base)
+        # Test sparse cache
+        assert_array_equal(base.sparse.todense(), base)
 
-        # Incorrect number of labels for default constructor
-        with pytest.raises(ValueError):
-            _ = ff.Basis(util.paulis, labels=['a', 'b', 'c'])
+        if base.d < 8:
+            # Test very resource intense
+            ref = contract('iab,jbc,kcd,lda', *(base,)*4)
+            assert_allclose(base.four_element_traces.todense(), ref, atol=1e-16)
 
-        # Incorrect number of labels for from_partial constructor
-        with pytest.raises(ValueError):
-            _ = ff.Basis.from_partial(util.paulis[:2], labels=['a', 'b', 'c'])
+            # Test setter
+            base._four_element_traces = None
+            base.four_element_traces = ref
+            assert_array_equal(base.four_element_traces, ref)
 
-        # from_partial constructor should move identity label to the front
-        basis = ff.Basis.from_partial([util.paulis[1], util.paulis[0]], labels=['x', 'i'])
-        assert basis.labels[:2] == ['i', 'x']
-        assert basis.labels[2:] == ['$C_{2}$', '$C_{3}$']
+        base._print_checks()
 
-        # from_partial constructor should copy labels if it can
-        partial_basis = ff.Basis.pauli(1)[[1, 3]]
-        partial_basis.labels = [partial_basis.labels[1], partial_basis.labels[3]]
-        basis = ff.Basis.from_partial(partial_basis)
-        assert basis.labels[:2] == partial_basis.labels
-        assert basis.labels[2:] == ['$C_{2}$', '$C_{3}$']
+    # single element always considered orthogonal
+    orthogonal = rng.normal(size=(d, d))
+    assert orthogonal.view(ff.Basis).isorthogonal
 
-        # Default constructor should return 3d array also for single 2d element
-        basis = ff.Basis(rng.standard_normal((2, 2)))
-        assert basis.shape == (1, 2, 2)
+    orthogonal /= np.linalg.norm(orthogonal, 'fro', axis=(-1, -2))
+    assert orthogonal.view(ff.Basis).isorthonorm
 
-        # from_partial constructor should return same basis for 2d or 3d input
-        elems = testutil.rand_herm(3)
-        basis1 = ff.Basis.from_partial(elems, labels=['weif'])
-        basis2 = ff.Basis.from_partial(elems.squeeze(), labels=['weif'])
-        assert basis1 == basis2
+    nonorthogonal = rng.normal(size=(3, d, d)).view(ff.Basis)
+    assert not nonorthogonal.isnorm
+    nonorthogonal.normalize()
+    assert nonorthogonal.isnorm
 
-        # Calling with only the identity should work with traceless true or false
-        assert ff.Basis(np.eye(2), traceless=False) == ff.Basis(np.eye(2), traceless=True)
+    herm = testutil.rand_herm(d).squeeze()
+    assert herm.view(ff.Basis).isherm
 
-        # Constructing a basis from a basis should work
-        _ = ff.Basis(ff.Basis.ggm(2)[1:])
+    herm[0, 1] += 1
+    assert not herm.view(ff.Basis).isherm
 
-        # Constructing should not change the elements
-        elems = rng.standard_normal((6, 3, 3))
-        basis = ff.Basis(elems)
-        assert_array_equal(elems, basis)
+    traceless = testutil.rand_herm_traceless(d).squeeze()
+    assert traceless.view(ff.Basis).istraceless
 
-    def test_basis_properties(self):
-        """Basis orthonormal and of correct dimensions"""
-        d = rng.integers(2, 17)
-        n = rng.integers(1, 5)
+    traceless[0, 0] += 1
+    assert not traceless.view(ff.Basis).istraceless
 
+
+def test_transpose():
+    arr = rng.normal(size=(2, 3, 3))
+    b = arr.view(ff.Basis)
+    assert_array_equal(b.T, arr.transpose(0, 2, 1))
+
+    arr = rng.normal(size=(2, 2))
+    b = arr.view(ff.Basis)
+    assert_array_equal(b.T, arr.transpose(1, 0))
+
+    # Edge cases for not officially intended usage
+    arr = rng.normal(size=2)
+    b = arr.view(ff.Basis)
+    assert_array_equal(b.T, arr)
+
+    arr = rng.normal(size=(2, 3, 4, 4))
+    b = arr.view(ff.Basis)
+    assert_array_equal(b.T, arr.transpose(0, 1, 3, 2))
+
+
+def test_basis_expansion_and_normalization():
+    """Correct expansion of operators and normalization of bases"""
+    # dtype
+    b = ff.Basis.ggm(3)
+    r = ff.basis.expand(rng.standard_normal((3, 3)), b, hermitian=False)
+    assert r.dtype == 'complex128'
+    r = ff.basis.expand(testutil.rand_herm(3), b, hermitian=True)
+    assert r.dtype == 'float64'
+    b.isherm = False
+    r = ff.basis.expand(testutil.rand_herm(3), b, hermitian=True)
+    assert r.dtype == 'complex128'
+
+    r = ff.basis.ggm_expand(testutil.rand_herm(3), hermitian=True)
+    assert r.dtype == 'float64'
+    r = ff.basis.ggm_expand(rng.standard_normal((3, 3)), hermitian=False)
+    assert r.dtype == 'complex128'
+
+    # test the method
+    pauli = ff.Basis.pauli(1)
+    ggm = ff.Basis.ggm(2)
+
+    M = testutil.rand_herm(2, 3)
+    assert_allclose(pauli.expand(M, hermitian=True, traceless=False, tidyup=True),
+                    ggm.expand(M, hermitian=True, traceless=False, tidyup=True))
+
+    M = testutil.rand_herm_traceless(2, 3)
+    assert_allclose(pauli.expand(M, hermitian=True, traceless=True, tidyup=True),
+                    ggm.expand(M, hermitian=True, traceless=True, tidyup=True))
+
+    M = testutil.rand_unit(2, 3)
+    assert_allclose(pauli.expand(M, hermitian=False, traceless=False, tidyup=True),
+                    ggm.expand(M, hermitian=False, traceless=False, tidyup=True))
+
+    for _ in range(10):
+        d = rng.integers(2, 16)
         ggm_basis = ff.Basis.ggm(d)
-        pauli_basis = ff.Basis.pauli(n)
-        from_partial_basis = ff.Basis.from_partial(testutil.rand_herm(d), traceless=False)
-        custom_basis = ff.Basis(testutil.rand_herm_traceless(d))
-        custom_basis /= np.linalg.norm(custom_basis, ord='fro', axis=(-1, -2))
+        basis = ff.Basis(np.einsum('i,ijk->ijk', rng.standard_normal(d**2), ggm_basis))
+        M = rng.standard_normal((d, d)) + 1j*rng.standard_normal((d, d))
+        M -= np.trace(M)/d
+        coeffs = ff.basis.expand(M, basis, normalized=False)
+        assert_allclose(M, np.einsum('i,ijk', coeffs, basis))
+        assert_allclose(ff.basis.expand(M, ggm_basis),
+                        ff.basis.ggm_expand(M), atol=1e-14)
+        assert_allclose(ff.basis.ggm_expand(M),
+                        ff.basis.ggm_expand(M, traceless=True), atol=1e-14)
 
-        btypes = ('Pauli', 'GGM', 'From partial', 'Custom')
-        bases = (pauli_basis, ggm_basis, from_partial_basis, custom_basis)
-        for btype, base in zip(btypes, bases):
-            base.tidyup(eps_scale=0)
-            assert base == base
-            assert not (base == ff.Basis.ggm(d+1))
-            assert btype == base.btype
-            if not btype == 'Pauli':
-                assert d == base.d
-                # Check if __contains__ works as expected
-                assert base[rng.integers(0, len(base))] in base
-            else:
-                assert 2**n == base.d
-                # Check if __contains__ works as expected
-                assert base[rng.integers(0, len(base))] in base
-            # Check if all elements of each basis are orthonormal and hermitian
-            assert_array_equal(base.T, base.view(np.ndarray).swapaxes(-1, -2))
-            assert base.isnorm
-            assert base.isorthogonal
-            assert base.isorthonorm
-            assert base.isherm
-            # Check if basis spans the whole space and all elems are traceless
-            if not btype == 'From partial':
-                assert base.istraceless
-            else:
-                assert not base.istraceless
+        n = rng.integers(1, 50)
+        M = rng.standard_normal((n, d, d)) + 1j*rng.standard_normal((n, d, d))
+        coeffs = ff.basis.expand(M, basis, normalized=False)
+        assert_allclose(M, np.einsum('li,ijk->ljk', coeffs, basis))
+        assert_allclose(ff.basis.expand(M, ggm_basis),
+                        ff.basis.ggm_expand(M), atol=1e-14)
 
-            if not btype == 'Custom':
-                assert base.iscomplete
-            else:
-                assert not base.iscomplete
+        # Argument to ggm_expand not square in last two dimensions
+        with pytest.raises(ValueError):
+            ff.basis.ggm_expand(basis[..., 0])
 
-            # Check sparse representation
-            assert_array_equal(base.sparse.todense(), base)
-            # Test sparse cache
-            assert_array_equal(base.sparse.todense(), base)
+        assert ff.basis.normalize(basis).isorthonorm
 
-            if base.d < 8:
-                # Test very resource intense
-                ref = contract('iab,jbc,kcd,lda', *(base,)*4)
-                assert_allclose(base.four_element_traces.todense(), ref, atol=1e-16)
+        # Basis method and function should give the same
+        normalized = ff.basis.normalize(basis)
+        basis.normalize()
+        assert normalized == basis
 
-                # Test setter
-                base._four_element_traces = None
-                base.four_element_traces = ref
-                assert_array_equal(base.four_element_traces, ref)
+        # normalize single element
+        elem = basis[1]
+        normalized = ff.basis.normalize(elem)
+        elem.normalize()
+        assert normalized == elem
 
-            base._print_checks()
+        # Not matrix or sequence of matrices
+        with pytest.raises(ValueError):
+            ff.basis.normalize(basis[0, 0])
 
-        # single element always considered orthogonal
-        orthogonal = rng.normal(size=(d, d))
-        assert orthogonal.view(ff.Basis).isorthogonal
-
-        orthogonal /= np.linalg.norm(orthogonal, 'fro', axis=(-1, -2))
-        assert orthogonal.view(ff.Basis).isorthonorm
-
-        nonorthogonal = rng.normal(size=(3, d, d)).view(ff.Basis)
-        assert not nonorthogonal.isnorm
-        nonorthogonal.normalize()
-        assert nonorthogonal.isnorm
-
-        herm = testutil.rand_herm(d).squeeze()
-        assert herm.view(ff.Basis).isherm
-
-        herm[0, 1] += 1
-        assert not herm.view(ff.Basis).isherm
-
-        traceless = testutil.rand_herm_traceless(d).squeeze()
-        assert traceless.view(ff.Basis).istraceless
-
-        traceless[0, 0] += 1
-        assert not traceless.view(ff.Basis).istraceless
-
-    def test_transpose(self):
-        arr = rng.normal(size=(2, 3, 3))
-        b = arr.view(ff.Basis)
-        assert_array_equal(b.T, arr.transpose(0, 2, 1))
-
-        arr = rng.normal(size=(2, 2))
-        b = arr.view(ff.Basis)
-        assert_array_equal(b.T, arr.transpose(1, 0))
-
-        # Edge cases for not officially intended usage
-        arr = rng.normal(size=2)
-        b = arr.view(ff.Basis)
-        assert_array_equal(b.T, arr)
-
-        arr = rng.normal(size=(2, 3, 4, 4))
-        b = arr.view(ff.Basis)
-        assert_array_equal(b.T, arr.transpose(0, 1, 3, 2))
+        # Test copy
+        arr = rng.standard_normal((3, 2, 2))
+        basis = ff.Basis(arr)
+        normalized = basis.normalize(copy=True)
+        assert normalized is not basis
+        assert not np.array_equal(normalized, basis)
+        basis.normalize()
+        assert_array_equal(normalized, basis)
 
 
-    def test_basis_expansion_and_normalization(self):
-        """Correct expansion of operators and normalization of bases"""
-        # dtype
-        b = ff.Basis.ggm(3)
-        r = ff.basis.expand(rng.standard_normal((3, 3)), b, hermitian=False)
-        assert r.dtype == 'complex128'
-        r = ff.basis.expand(testutil.rand_herm(3), b, hermitian=True)
-        assert r.dtype == 'float64'
-        b.isherm = False
-        r = ff.basis.expand(testutil.rand_herm(3), b, hermitian=True)
-        assert r.dtype == 'complex128'
+def test_basis_generation_from_partial_ggm():
+    """"Generate complete basis from partial elements of a GGM basis"""
+    # Do test runs with random elements from a GGM basis in (2 ... 8)
+    # dimensions
+    for _ in range(50):
+        d = rng.integers(2, 9)
+        b = ff.Basis.ggm(d)
+        inds = [i for i in range(d**2)]
+        tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
+        elems = b[tup, ...]
+        basis = ff.Basis.from_partial(elems)
+        assert basis.isorthonorm
+        assert basis.isherm
+        assert basis.istraceless
+        assert basis.iscomplete
+        assert all(elem in basis for elem in elems)
 
-        r = ff.basis.ggm_expand(testutil.rand_herm(3), hermitian=True)
-        assert r.dtype == 'float64'
-        r = ff.basis.ggm_expand(rng.standard_normal((3, 3)), hermitian=False)
-        assert r.dtype == 'complex128'
 
-        # test the method
-        pauli = ff.Basis.pauli(1)
-        ggm = ff.Basis.ggm(2)
+def test_basis_generation_from_partial_pauli():
+    """"Generate complete basis from partial elements of a Pauli basis"""
+    # Do test runs with random elements from a Pauli basis in (2 ... 8)
+    # dimensions
+    for _ in range(50):
+        n = rng.integers(1, 4)
+        d = 2**n
+        b = ff.Basis.pauli(n)
+        inds = [i for i in range(d**2)]
+        tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
+        elems = b[tup, ...]
+        basis = ff.Basis.from_partial(elems)
+        assert basis.isorthonorm
+        assert basis.isherm
+        assert basis.istraceless
+        assert basis.iscomplete
+        assert all(elem in basis for elem in elems)
 
-        M = testutil.rand_herm(2, 3)
-        assert_allclose(pauli.expand(M, hermitian=True, traceless=False, tidyup=True),
-                        ggm.expand(M, hermitian=True, traceless=False, tidyup=True))
+        with pytest.warns(UserWarning):
+            ff.Basis.from_partial([basis[0], 1j*basis[1]])
 
-        M = testutil.rand_herm_traceless(2, 3)
-        assert_allclose(pauli.expand(M, hermitian=True, traceless=True, tidyup=True),
-                        ggm.expand(M, hermitian=True, traceless=True, tidyup=True))
+        with pytest.raises(ValueError):
+            ff.Basis.from_partial([basis[0], basis[0] + basis[1]])
 
-        M = testutil.rand_unit(2, 3)
-        assert_allclose(pauli.expand(M, hermitian=False, traceless=False, tidyup=True),
-                        ggm.expand(M, hermitian=False, traceless=False, tidyup=True))
 
-        for _ in range(10):
-            d = rng.integers(2, 16)
-            ggm_basis = ff.Basis.ggm(d)
-            basis = ff.Basis(np.einsum('i,ijk->ijk', rng.standard_normal(d**2), ggm_basis))
-            M = rng.standard_normal((d, d)) + 1j*rng.standard_normal((d, d))
-            M -= np.trace(M)/d
-            coeffs = ff.basis.expand(M, basis, normalized=False)
-            assert_allclose(M, np.einsum('i,ijk', coeffs, basis))
-            assert_allclose(ff.basis.expand(M, ggm_basis),
-                            ff.basis.ggm_expand(M), atol=1e-14)
-            assert_allclose(ff.basis.ggm_expand(M),
-                            ff.basis.ggm_expand(M, traceless=True), atol=1e-14)
+def test_basis_generation_from_partial_random():
+    """"Generate complete basis from partial elements of a random basis"""
+    # Do 25 test runs with random elements from a random basis in
+    # (2 ... 8) dimensions
+    for _ in range(25):
+        d = rng.integers(2, 7)
+        # Get a random traceless hermitian operator
+        oper = testutil.rand_herm_traceless(d)
+        # ... and build a basis from it
+        b = ff.Basis.from_partial(oper)
+        assert b.isorthonorm
+        assert b.isherm
+        assert b.istraceless
+        assert b.iscomplete
+        # Choose random elements from that basis and generate a new basis
+        # from it
+        inds = [i for i in range(d**2)]
+        tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
+        elems = b[tup, ...]
+        basis = ff.Basis.from_partial(elems)
+        assert basis.isorthonorm
+        assert basis.isherm
+        assert basis.istraceless
+        assert basis.iscomplete
+        assert all(elem in basis for elem in elems)
 
-            n = rng.integers(1, 50)
-            M = rng.standard_normal((n, d, d)) + 1j*rng.standard_normal((n, d, d))
-            coeffs = ff.basis.expand(M, basis, normalized=False)
-            assert_allclose(M, np.einsum('li,ijk->ljk', coeffs, basis))
-            assert_allclose(ff.basis.expand(M, ggm_basis),
-                            ff.basis.ggm_expand(M), atol=1e-14)
+    # Test runs with non-traceless opers
+    for _ in range(25):
+        d = rng.integers(2, 7)
+        # Get a random hermitian operator
+        oper = testutil.rand_herm(d)
+        # ... and build a basis from it
+        b = ff.Basis.from_partial(oper)
+        assert b.isorthonorm
+        assert b.isherm
+        assert not b.istraceless
+        assert b.iscomplete
+        # Choose random elements from that basis and generate a new basis
+        # from it
+        inds = [i for i in range(d**2)]
+        tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
+        elems = b[tup, ...]
+        basis = ff.Basis.from_partial(elems)
+        assert basis.isorthonorm
+        assert basis.isherm
+        assert not basis.istraceless
+        assert basis.iscomplete
+        assert all(elem in basis for elem in elems)
 
-            # Argument to ggm_expand not square in last two dimensions
-            with pytest.raises(ValueError):
-                ff.basis.ggm_expand(basis[..., 0])
 
-            assert ff.basis.normalize(basis).isorthonorm
+def test_filter_functions():
+    """Filter functions equal for different bases"""
+    # Set up random Hamiltonian
+    base_pulse = testutil.rand_pulse_sequence(4, 3, 1, 1)
+    omega = util.get_sample_frequencies(base_pulse, n_samples=200)
 
-            # Basis method and function should give the same
-            normalized = ff.basis.normalize(basis)
-            basis.normalize()
-            assert normalized == basis
+    pauli_basis = ff.Basis.pauli(2)
+    ggm_basis = ff.Basis.ggm(4)
+    from_random_basis = ff.Basis.from_partial(base_pulse.n_opers)
+    bases = (pauli_basis, ggm_basis, from_random_basis)
 
-            # normalize single element
-            elem = basis[1]
-            normalized = ff.basis.normalize(elem)
-            elem.normalize()
-            assert normalized == elem
+    # Get Pulses with different bases
+    F = []
+    for b in bases:
+        pulse = copy(base_pulse)
+        pulse.basis = b
+        F.append(pulse.get_filter_function(omega).sum(0))
 
-            # Not matrix or sequence of matrices
-            with pytest.raises(ValueError):
-                ff.basis.normalize(basis[0, 0])
+    for pair in product(F, F):
+        assert_allclose(*pair)
 
-            # Test copy
-            arr = rng.standard_normal((3, 2, 2))
-            basis = ff.Basis(arr)
-            normalized = basis.normalize(copy=True)
-            assert normalized is not basis
-            assert not np.array_equal(normalized, basis)
-            basis.normalize()
-            assert_array_equal(normalized, basis)
 
-    def test_basis_generation_from_partial_ggm(self):
-        """"Generate complete basis from partial elements of a GGM basis"""
-        # Do test runs with random elements from a GGM basis in (2 ... 8)
-        # dimensions
-        for _ in range(50):
-            d = rng.integers(2, 9)
-            b = ff.Basis.ggm(d)
-            inds = [i for i in range(d**2)]
-            tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
-            elems = b[tup, ...]
-            basis = ff.Basis.from_partial(elems)
-            assert basis.isorthonorm
-            assert basis.isherm
-            assert basis.istraceless
-            assert basis.iscomplete
-            assert all(elem in basis for elem in elems)
+def test_control_matrix():
+    """Test control matrix for traceless and non-traceless bases"""
+    n_opers = testutil.rand_herm(3, 4)
+    n_opers_traceless = testutil.rand_herm_traceless(3, 4)
 
-    def test_basis_generation_from_partial_pauli(self):
-        """"Generate complete basis from partial elements of a Pauli basis"""
-        # Do test runs with random elements from a Pauli basis in (2 ... 8)
-        # dimensions
-        for _ in range(50):
-            n = rng.integers(1, 4)
-            d = 2**n
-            b = ff.Basis.pauli(n)
-            inds = [i for i in range(d**2)]
-            tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
-            elems = b[tup, ...]
-            basis = ff.Basis.from_partial(elems)
-            assert basis.isorthonorm
-            assert basis.isherm
-            assert basis.istraceless
-            assert basis.iscomplete
-            assert all(elem in basis for elem in elems)
+    basis = ff.Basis.from_partial(testutil.rand_herm(3), traceless=False)
+    basis_traceless = ff.Basis.from_partial(testutil.rand_herm_traceless(3), traceless=True)
 
-            with pytest.warns(UserWarning):
-                ff.Basis.from_partial([basis[0], 1j*basis[1]])
+    base_pulse = testutil.rand_pulse_sequence(3, 10, 4, 4)
+    omega = np.logspace(-1, 1, 51)
 
-            with pytest.raises(ValueError):
-                ff.Basis.from_partial([basis[0], basis[0] + basis[1]])
-
-    def test_basis_generation_from_partial_random(self):
-        """"Generate complete basis from partial elements of a random basis"""
-        # Do 25 test runs with random elements from a random basis in
-        # (2 ... 8) dimensions
-        for _ in range(25):
-            d = rng.integers(2, 7)
-            # Get a random traceless hermitian operator
-            oper = testutil.rand_herm_traceless(d)
-            # ... and build a basis from it
-            b = ff.Basis.from_partial(oper)
-            assert b.isorthonorm
-            assert b.isherm
-            assert b.istraceless
-            assert b.iscomplete
-            # Choose random elements from that basis and generate a new basis
-            # from it
-            inds = [i for i in range(d**2)]
-            tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
-            elems = b[tup, ...]
-            basis = ff.Basis.from_partial(elems)
-            assert basis.isorthonorm
-            assert basis.isherm
-            assert basis.istraceless
-            assert basis.iscomplete
-            assert all(elem in basis for elem in elems)
-
-        # Test runs with non-traceless opers
-        for _ in range(25):
-            d = rng.integers(2, 7)
-            # Get a random hermitian operator
-            oper = testutil.rand_herm(d)
-            # ... and build a basis from it
-            b = ff.Basis.from_partial(oper)
-            assert b.isorthonorm
-            assert b.isherm
-            assert not b.istraceless
-            assert b.iscomplete
-            # Choose random elements from that basis and generate a new basis
-            # from it
-            inds = [i for i in range(d**2)]
-            tup = tuple(inds.pop(rng.integers(0, len(inds))) for _ in range(rng.integers(1, d**2)))
-            elems = b[tup, ...]
-            basis = ff.Basis.from_partial(elems)
-            assert basis.isorthonorm
-            assert basis.isherm
-            assert not basis.istraceless
-            assert basis.iscomplete
-            assert all(elem in basis for elem in elems)
-
-    def test_filter_functions(self):
-        """Filter functions equal for different bases"""
-        # Set up random Hamiltonian
-        base_pulse = testutil.rand_pulse_sequence(4, 3, 1, 1)
-        omega = util.get_sample_frequencies(base_pulse, n_samples=200)
-
-        pauli_basis = ff.Basis.pauli(2)
-        ggm_basis = ff.Basis.ggm(4)
-        from_random_basis = ff.Basis.from_partial(base_pulse.n_opers)
-        bases = (pauli_basis, ggm_basis, from_random_basis)
-
-        # Get Pulses with different bases
-        F = []
-        for b in bases:
+    for i, base in enumerate((basis, basis_traceless)):
+        for j, n_ops in enumerate((n_opers, n_opers_traceless)):
             pulse = copy(base_pulse)
-            pulse.basis = b
-            F.append(pulse.get_filter_function(omega).sum(0))
+            pulse.n_opers = n_ops
+            pulse.basis = base
+            B = pulse.get_control_matrix(omega)
 
-        for pair in product(F, F):
-            assert_allclose(*pair)
-
-    def test_control_matrix(self):
-        """Test control matrix for traceless and non-traceless bases"""
-        n_opers = testutil.rand_herm(3, 4)
-        n_opers_traceless = testutil.rand_herm_traceless(3, 4)
-
-        basis = ff.Basis.from_partial(testutil.rand_herm(3), traceless=False)
-        basis_traceless = ff.Basis.from_partial(testutil.rand_herm_traceless(3), traceless=True)
-
-        base_pulse = testutil.rand_pulse_sequence(3, 10, 4, 4)
-        omega = np.logspace(-1, 1, 51)
-
-        for i, base in enumerate((basis, basis_traceless)):
-            for j, n_ops in enumerate((n_opers, n_opers_traceless)):
-                pulse = copy(base_pulse)
-                pulse.n_opers = n_ops
-                pulse.basis = base
-                B = pulse.get_control_matrix(omega)
-
-                if i == 0 and j == 0:
-                    # base not traceless, nopers not traceless
-                    assert (B[:, 0] != 0).all()
-                elif i == 0 and j == 1:
-                    # base not traceless, nopers traceless
-                    assert (B[:, 0] != 0).all()
-                elif i == 1 and j == 0:
-                    # base traceless, nopers not traceless
-                    assert (B[:, 0] != 0).all()
-                elif i == 1 and j == 1:
-                    # base traceless, nopers traceless
-                    assert np.allclose(B[:, 0], 0)
-
-
-@pytest.mark.skipif(
-    qutip is None,
-    reason='Skipping qutip compatibility test for build without qutip')
-class TestQutipCompatibility:
-
-    def test_constructor(self):
-        """Test if can create basis from qutip objects."""
-
-        elems_qutip = [qutip.sigmay(), qutip.qeye(2).data]
-        elems_np = [qutip.sigmay().full(), qutip.qeye(2).full()]
-
-        basis_qutip = ff.Basis(elems_qutip)
-        basis_np = ff.Basis(elems_np)
-
-        assert_array_equal(basis_qutip, basis_np)
+            if i == 0 and j == 0:
+                # base not traceless, nopers not traceless
+                assert (B[:, 0] != 0).all()
+            elif i == 0 and j == 1:
+                # base not traceless, nopers traceless
+                assert (B[:, 0] != 0).all()
+            elif i == 1 and j == 0:
+                # base traceless, nopers not traceless
+                assert (B[:, 0] != 0).all()
+            elif i == 1 and j == 1:
+                # base traceless, nopers traceless
+                assert np.allclose(B[:, 0], 0)
