@@ -22,7 +22,6 @@
 This module tests if optional extras are handled correctly.
 """
 import os
-from unittest import mock
 
 import pytest
 from numpy import ndarray
@@ -34,37 +33,32 @@ from . import matplotlib
 all_extras = ['plotting', 'bloch_sphere_visualization']
 
 
-class MissingExtrasTest(testutil.TestCase):
+@pytest.mark.skipif(
+    any(extra in os.environ.get('INSTALL_EXTRAS', all_extras)
+        for extra in ['plotting', 'bloch_sphere_visualization']),
+    reason='Skipping tests for missing plotting extra in build with matplotlib')
+def test_plotting_not_available():
+    with pytest.raises(ModuleNotFoundError):
+        from filter_functions import plotting  # noqa
 
-    @pytest.mark.skipif(
-        any(extra in os.environ.get('INSTALL_EXTRAS', all_extras)
-            for extra in ['plotting', 'bloch_sphere_visualization']),
-        reason='Skipping tests for missing plotting extra in build with matplotlib')
-    def test_plotting_not_available(self):
-        with self.assertRaises(ModuleNotFoundError):
-            from filter_functions import plotting  # noqa
 
-    @pytest.mark.skipif(
-        ('bloch_sphere_visualization' in os.environ.get('INSTALL_EXTRAS', all_extras)
-         or matplotlib is None),
-        reason='Skipping tests for missing bloch sphere visualization tests in build with qutip')
-    def test_bloch_sphere_visualization_not_available(self):
+@pytest.mark.skipif(
+    ('bloch_sphere_visualization' in os.environ.get('INSTALL_EXTRAS', all_extras)
+     or matplotlib is None),
+    reason='Skipping tests for missing bloch sphere visualization tests in build with qutip')
+def test_bloch_sphere_visualization_not_available():
+    from filter_functions import plotting
 
-        if matplotlib is not None:
-            from filter_functions import plotting
-        else:
-            plotting = mock.Mock()
+    with pytest.raises(RuntimeError):
+        plotting.get_bloch_vector(testutil.rng.standard_normal((10, 2)))
 
-        with self.assertRaises(RuntimeError):
-            plotting.get_bloch_vector(testutil.rng.standard_normal((10, 2)))
+    with pytest.raises(RuntimeError):
+        plotting.init_bloch_sphere()
 
-        with self.assertRaises(RuntimeError):
-            plotting.init_bloch_sphere()
+    with pytest.raises(RuntimeError):
+        plotting.plot_bloch_vector_evolution(
+            testutil.rand_pulse_sequence(2, 1))
 
-        with self.assertRaises(RuntimeError):
-            plotting.plot_bloch_vector_evolution(
-                testutil.rand_pulse_sequence(2, 1))
-
-        from filter_functions import types
-        self.assertIs(types.State, ndarray)
-        self.assertIs(types.Operator, ndarray)
+    from filter_functions import types
+    assert types.State is ndarray
+    assert types.Operator is ndarray
