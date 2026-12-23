@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      viewBox="0 0 96 96" width="96" height="96" role="img">
   <title>filter_functions — Fine cut with medium-weight side lobes</title>
-  <g fill="#077f80">
+  <g fill="#00549f">
     <path id="letter" d="M8 80 V76 L20 75 V34 Q20 14 37 14 C44 14 48 18 48 23 A4.6 4.6 0 1 1 40 20 C34 16 26 21 26 34 V75 L39 76 V80 Z"/>
     <use xlink:href="#letter" x="43"/>
-    <path fill="none" stroke="#077f80" stroke-width="4.6" stroke-linecap="butt"
+    <path fill="none" stroke="#00549f" stroke-width="4.6" stroke-linecap="butt"
           d="M5 51 H23 C31 51 29 35 35 35 S39 51 44 51 S47 44 50 44 S52 51 55 51 S57 48 59 48 S61 51 66 51 H86"/>
   </g>
 </svg>
