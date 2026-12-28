@@ -157,27 +157,28 @@ def test_caching():
         assert_array_equal(FF, slc.get_filter_function(omega, order=2))
 
 
-def test_concatenate_without_filter_function():
+@pytest.fixture
+def cpmg_pulse():
+    def make_pulse(n_pulses, duration):
+        H_c, dt = testutil.generate_dd_hamiltonian(
+            n_pulses, tau=duration, tau_pi=1e-4, dd_type='cpmg'
+        )
+        H_n = [[util.paulis[3], np.ones_like(dt)]]
+        return ff.PulseSequence(H_c, H_n, dt)
+
+    return make_pulse
+
+
+@pytest.fixture
+def two_echo_comparison(cpmg_pulse):
+    duration = 10
+    echoes = [cpmg_pulse(1, duration) for _ in range(2)]
+    return echoes, cpmg_pulse(2, 2*duration)
+
+
+def test_concatenate_without_filter_function(two_echo_comparison):
     """Concatenate two Spin Echos without filter functions."""
-    tau = 10
-    tau_pi = 1e-4
-    n = 1
-
-    H_c_SE, dt_SE = testutil.generate_dd_hamiltonian(n, tau=tau,
-                                                     tau_pi=tau_pi,
-                                                     dd_type='cpmg')
-
-    n_oper = util.paulis[3]
-    H_n_SE = [[n_oper, np.ones_like(dt_SE)]]
-    SE_1 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-    SE_2 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-
-    H_c_CPMG, dt_CPMG = testutil.generate_dd_hamiltonian(2*n, tau=2*tau,
-                                                         tau_pi=tau_pi,
-                                                         dd_type='cpmg')
-
-    H_n_CPMG = [[n_oper, np.ones_like(dt_CPMG)]]
-    CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
+    (SE_1, SE_2), CPMG = two_echo_comparison
     CPMG_concat = SE_1 @ SE_2
 
     assert CPMG_concat == CPMG
@@ -220,162 +221,32 @@ def test_concatenate_without_filter_function():
     assert not pulse.is_cached('filter function')
 
 
-def test_concatenate_with_filter_function_SE1():
-    """
-    Concatenate two Spin Echos with the first having a filter function.
-    """
-    tau = 10
-    tau_pi = 1e-4
+@pytest.mark.parametrize('cached_echoes', [(0,), (1,), (0, 1)], ids=['first', 'second', 'both'])
+def test_concatenate_with_filter_function(two_echo_comparison, cached_echoes):
+    """Concatenate spin echoes with a filter function cached on at least one."""
+    echoes, cpmg = two_echo_comparison
     omega = np.logspace(-1, 2, 500)
-    n = 1
+    cached_pulses = [echoes[i] for i in cached_echoes]
+    for pulse in (*cached_pulses, cpmg):
+        pulse.cache_filter_function(omega)
 
-    H_c_SE, dt_SE = testutil.generate_dd_hamiltonian(n, tau=tau,
-                                                     tau_pi=tau_pi,
-                                                     dd_type='cpmg')
+    concatenated = echoes[0] @ echoes[1]
 
-    H_n_SE = [[util.paulis[3], np.ones_like(dt_SE)]]
-    SE_1 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-    SE_2 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
+    for pulse in (*cached_pulses, cpmg, concatenated):
+        assert 'total_phases' in pulse.frequency_data
+        assert 'total_propagator' in pulse.data
+        assert 'total_propagator_liouville' in pulse.data
 
-    H_c_CPMG, dt_CPMG = testutil.generate_dd_hamiltonian(2*n, tau=2*tau,
-                                                         tau_pi=tau_pi,
-                                                         dd_type='cpmg')
-
-    H_n_CPMG = [[util.paulis[3], np.ones_like(dt_CPMG)]]
-    CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
-
-    SE_1.cache_filter_function(omega)
-    CPMG.cache_filter_function(omega)
-
-    CPMG_concat = SE_1 @ SE_2
-
-    assert 'total_phases' in SE_1.frequency_data
-    assert 'total_propagator' in SE_1.data
-    assert 'total_propagator_liouville' in SE_1.data
-    assert 'total_phases' in CPMG.frequency_data
-    assert 'total_propagator' in CPMG.data
-    assert 'total_propagator_liouville' in CPMG.data
-    assert 'total_phases' in CPMG_concat.frequency_data
-    assert 'total_propagator' in CPMG_concat.data
-    assert 'total_propagator_liouville' in CPMG_concat.data
-
-    assert CPMG_concat == CPMG
-    assert_allclose(CPMG_concat.frequency_data['filter_function'],
-                    CPMG.frequency_data['filter_function'], rtol=1e-11)
+    assert concatenated == cpmg
+    assert_allclose(concatenated.frequency_data['filter_function'],
+                    cpmg.frequency_data['filter_function'], rtol=1e-11)
 
 
-def test_concatenate_with_filter_function_SE2():
-    """
-    Concatenate two Spin Echos with the second having a filter function.
-    """
-    tau = 10
-    tau_pi = 1e-4
-    omega = np.logspace(-1, 2, 500)
-    n = 1
-
-    H_c_SE, dt_SE = testutil.generate_dd_hamiltonian(n, tau=tau,
-                                                     tau_pi=tau_pi,
-                                                     dd_type='cpmg')
-
-    H_n_SE = [[util.paulis[3], np.ones_like(dt_SE)]]
-    SE_1 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-    SE_2 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-
-    H_c_CPMG, dt_CPMG = testutil.generate_dd_hamiltonian(2*n, tau=2*tau,
-                                                         tau_pi=tau_pi,
-                                                         dd_type='cpmg')
-
-    H_n_CPMG = [[util.paulis[3], np.ones_like(dt_CPMG)]]
-    CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
-
-    SE_2.cache_filter_function(omega)
-    CPMG.cache_filter_function(omega)
-
-    CPMG_concat = SE_1 @ SE_2
-
-    assert 'total_phases' in SE_2.frequency_data
-    assert 'total_propagator' in SE_2.data
-    assert 'total_propagator_liouville' in SE_2.data
-    assert 'total_phases' in CPMG.frequency_data
-    assert 'total_propagator' in CPMG.data
-    assert 'total_propagator_liouville' in CPMG.data
-    assert 'total_phases' in CPMG_concat.frequency_data
-    assert 'total_propagator' in CPMG_concat.data
-    assert 'total_propagator_liouville' in CPMG_concat.data
-
-    assert CPMG_concat == CPMG
-    assert_allclose(CPMG_concat.frequency_data['filter_function'],
-                    CPMG.frequency_data['filter_function'], rtol=1e-11)
-
-
-def test_concatenate_with_filter_function_SE12():
-    """Concatenate two Spin Echos with both having a filter function."""
-    tau = 10
-    tau_pi = 1e-4
-    omega = np.logspace(-1, 2, 500)
-    n = 1
-
-    H_c_SE, dt_SE = testutil.generate_dd_hamiltonian(n, tau=tau,
-                                                     tau_pi=tau_pi,
-                                                     dd_type='cpmg')
-
-    H_n_SE = [[util.paulis[3], np.ones_like(dt_SE)]]
-    SE_1 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-    SE_2 = ff.PulseSequence(H_c_SE, H_n_SE, dt_SE)
-
-    H_c_CPMG, dt_CPMG = testutil.generate_dd_hamiltonian(2*n, tau=2*tau,
-                                                         tau_pi=tau_pi,
-                                                         dd_type='cpmg')
-
-    H_n_CPMG = [[util.paulis[3], np.ones_like(dt_CPMG)]]
-    CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
-
-    SE_1.cache_filter_function(omega)
-    SE_2.cache_filter_function(omega)
-    CPMG.cache_filter_function(omega)
-
-    CPMG_concat = SE_1 @ SE_2
-
-    assert 'total_phases' in SE_1.frequency_data
-    assert 'total_propagator' in SE_1.data
-    assert 'total_propagator_liouville' in SE_1.data
-    assert 'total_phases' in SE_2.frequency_data
-    assert 'total_propagator' in SE_2.data
-    assert 'total_propagator_liouville' in SE_2.data
-    assert 'total_phases' in CPMG.frequency_data
-    assert 'total_propagator' in CPMG.data
-    assert 'total_propagator_liouville' in CPMG.data
-    assert 'total_phases' in CPMG_concat.frequency_data
-    assert 'total_propagator' in CPMG_concat.data
-    assert 'total_propagator_liouville' in CPMG_concat.data
-
-    assert CPMG_concat == CPMG
-    assert_allclose(CPMG_concat.frequency_data['filter_function'],
-                    CPMG.frequency_data['filter_function'], rtol=1e-11)
-
-
-def test_concatenate_4_spin_echos():
-    """Concatenate four Spin Echos with a random one having a filter
-    function
-    """
-    tau = 1
-    tau_pi = 1e-4
+def test_concatenate_4_spin_echos(cpmg_pulse):
+    """Concatenate four spin echoes with one having a filter function."""
     omega = np.logspace(-2, 1, 200)
-    n = 1
-
-    H_c_SE, dt_SE = testutil.generate_dd_hamiltonian(n, tau=tau,
-                                                     tau_pi=tau_pi,
-                                                     dd_type='cpmg')
-
-    H_n_SE = [[util.paulis[3], np.ones_like(dt_SE)]]
-    SE = [ff.PulseSequence(H_c_SE, H_n_SE, dt_SE) for _ in range(4)]
-
-    H_c_CPMG, dt_CPMG = testutil.generate_dd_hamiltonian(4*n, tau=4*tau,
-                                                         tau_pi=tau_pi,
-                                                         dd_type='cpmg')
-
-    H_n_CPMG = [[util.paulis[3], np.ones_like(dt_CPMG)]]
-    CPMG = ff.PulseSequence(H_c_CPMG, H_n_CPMG, dt_CPMG)
+    SE = [cpmg_pulse(1, 1) for _ in range(4)]
+    CPMG = cpmg_pulse(4, 4)
 
     SE[rng.integers(0, len(SE)-1)].cache_filter_function(omega)
     CPMG.cache_filter_function(omega)

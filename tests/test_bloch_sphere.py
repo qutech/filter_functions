@@ -29,14 +29,11 @@ from tests.testutil import rng
 from . import qutip
 
 plotting = pytest.importorskip('filter_functions.plotting', reason='Matplotlib is not installed')
-import matplotlib.pyplot as plt
 
-pytestmark = pytest.mark.skipif(qutip is None, reason='QuTiP is not installed')
-
-
-@pytest.fixture
-def simple_pulse():
-    return testutil.rand_pulse_sequence(2, 1, 1, 1, btype='Pauli')
+pytestmark = [
+    pytest.mark.skipif(qutip is None, reason='QuTiP is not installed'),
+    pytest.mark.usefixtures('close_figures'),
+]
 
 
 def test_get_bloch_vector():
@@ -71,7 +68,7 @@ def test_get_states_from_prop():
         plotting.get_states_from_prop(Q, rng.standard_normal((3, 4)))
 
 
-def test_plot_bloch_vector_evolution(simple_pulse):
+def test_plot_bloch_vector_evolution(simple_pulse, complicated_pulse, two_qubit_pulse):
     # Call with default args
     b = plotting.plot_bloch_vector_evolution(simple_pulse)
     # Call with custom args
@@ -81,18 +78,14 @@ def test_plot_bloch_vector_evolution(simple_pulse):
                                              n_samples=50, show=False,
                                              return_Bloch=True)
 
-    complicated_pulse = testutil.rand_pulse_sequence(2, 100, 3, 3)
     b = plotting.plot_bloch_vector_evolution(complicated_pulse)
 
     # Test add_cbar kwarg
     b = plotting.plot_bloch_vector_evolution(simple_pulse, cmap='viridis', add_cbar=True)
 
     # Check exceptions being raised
-    two_qubit_pulse = testutil.rand_pulse_sequence(4, 1, 1, 6, btype='Pauli')
     with pytest.raises(ValueError):
         plotting.plot_bloch_vector_evolution(two_qubit_pulse)
-
-    plt.close('all')
 
 
 def test_box_aspect(simple_pulse):

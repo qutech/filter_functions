@@ -595,10 +595,16 @@ def test_pulse_sequence_attributes_concat():
     assert_allclose(periodic_pulse.t, [0, *periodic_pulse.dt.cumsum()])
 
 
-def test_cache_intermediates_liouville():
-    """Test caching of intermediate elements"""
+@pytest.fixture
+def pulse_and_frequencies():
     pulse = testutil.rand_pulse_sequence(3, 4, 2, 3)
     omega = util.get_sample_frequencies(pulse, 33, spacing='linear')
+    return pulse, omega
+
+
+def test_cache_intermediates_liouville(pulse_and_frequencies):
+    """Test caching of intermediate elements"""
+    pulse, omega = pulse_and_frequencies
     ctrlmat = pulse.get_control_matrix(omega, cache_intermediates=True)
     filtfun = pulse.get_filter_function(omega, cache_intermediates=True)
 
@@ -618,9 +624,8 @@ def test_cache_intermediates_liouville():
                     util.cexp(omega*pulse.t[:-1, None]))
 
 
-def test_cache_intermediates_hilbert():
-    pulse = testutil.rand_pulse_sequence(3, 4, 2, 3)
-    omega = util.get_sample_frequencies(pulse, 33, spacing='linear')
+def test_cache_intermediates_hilbert(pulse_and_frequencies):
+    pulse, omega = pulse_and_frequencies
     unitary, intermediates = numeric.calculate_noise_operators_from_scratch(
         pulse.eigvals, pulse.eigvecs, pulse.propagators, omega, pulse.n_opers, pulse.n_coeffs,
         pulse.dt, pulse.t, cache_intermediates=True

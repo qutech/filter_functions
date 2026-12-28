@@ -347,10 +347,13 @@ def test_pulse_correlation_filter_function():
     assert_allclose(infid_1, infid_2.sum(axis=(0, 1)))
 
 
-def test_calculate_decay_amplitudes():
-    """Test raises of numeric.calculate_decay_amplitudes"""
-    pulse = testutil.rand_pulse_sequence(2, 1, 1, 1)
+@pytest.fixture(name='pulse')
+def single_step_pulse():
+    return testutil.rand_pulse_sequence(2, 1, 1, 1)
 
+
+def test_calculate_decay_amplitudes(pulse):
+    """Test raises of numeric.calculate_decay_amplitudes"""
     omega = rng.standard_normal(43)
     # single spectrum
     spectrum = rng.standard_normal(78)
@@ -359,8 +362,7 @@ def test_calculate_decay_amplitudes():
             numeric.calculate_decay_amplitudes(pulse, np.tile(spectrum, [1]*i), omega)
 
 
-def test_cumulant_function():
-    pulse = testutil.rand_pulse_sequence(2, 1, 1, 1)
+def test_cumulant_function(pulse):
     omega = rng.standard_normal(43)
     spectrum = rng.standard_normal(43)
     Gamma = numeric.calculate_decay_amplitudes(pulse, spectrum, omega)
@@ -419,9 +421,8 @@ def test_cumulant_function():
         assert cumulant_function_first_order.shape == cumulant_function_second_order.shape
 
 
-def test_error_transfer_matrix():
+def test_error_transfer_matrix(pulse):
     """Test raises of numeric.error_transfer_matrix."""
-    pulse = testutil.rand_pulse_sequence(2, 1, 1, 1)
     omega = testutil.rng.standard_normal(43)
     spectrum = np.ones_like(omega)
     with pytest.raises(ValueError):
@@ -434,7 +435,7 @@ def test_error_transfer_matrix():
         ff.error_transfer_matrix(cumulant_function=testutil.rng.standard_normal((2, 3, 4)))
 
 
-def test_infidelity_convergence():
+def test_infidelity_convergence(pulse, complicated_pulse):
     omega = {
         'omega_IR': 0,
         'omega_UV': 2,
@@ -447,25 +448,22 @@ def test_infidelity_convergence():
     def spectrum(omega):
         return omega**0
 
-    simple_pulse = testutil.rand_pulse_sequence(2, 1, 1, 1)
-    complicated_pulse = testutil.rand_pulse_sequence(2, 100, 3, 3)
-
     with pytest.raises(TypeError):
-        n, infids = ff.infidelity(simple_pulse, spectrum, [],
+        n, infids = ff.infidelity(pulse, spectrum, [],
                                   test_convergence=True)
 
     with pytest.raises(TypeError):
-        n, infids = ff.infidelity(simple_pulse, [1, 2, 3],
+        n, infids = ff.infidelity(pulse, [1, 2, 3],
                                   dict(spacing='foobar'),
                                   test_convergence=True)
 
     with pytest.raises(ValueError):
-        n, infids = ff.infidelity(simple_pulse, spectrum,
+        n, infids = ff.infidelity(pulse, spectrum,
                                   dict(spacing='foobar'),
                                   test_convergence=True)
 
     # Test with default args
-    n, infids = ff.infidelity(simple_pulse, spectrum, {},
+    n, infids = ff.infidelity(pulse, spectrum, {},
                               test_convergence=True)
 
     # Test with non-default args

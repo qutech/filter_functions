@@ -22,7 +22,6 @@
 This module tests the plotting functionality of the package.
 """
 import string
-from copy import copy
 from random import sample
 
 import numpy as np
@@ -30,7 +29,6 @@ import pytest
 
 import filter_functions as ff
 from filter_functions import numeric
-from tests import testutil
 from tests.testutil import rng
 
 plotting = pytest.importorskip('filter_functions.plotting',
@@ -39,12 +37,20 @@ if plotting is not None:
     import matplotlib.pyplot as plt
     from cycler import cycler
 
-simple_pulse = testutil.rand_pulse_sequence(2, 1, 1, 1, btype='Pauli')
-complicated_pulse = testutil.rand_pulse_sequence(2, 100, 3, 3)
-two_qubit_pulse = testutil.rand_pulse_sequence(4, 1, 1, 6, btype='Pauli')
+pytestmark = pytest.mark.usefixtures('close_figures')
 
 
-def test_plot_pulse_train():
+@pytest.fixture
+def plot_options():
+    return {
+        'plot_kw': {'linewidth': 1},
+        'subplot_kw': {'facecolor': 'r'},
+        'gridspec_kw': {'hspace': 0.2, 'wspace': 0.1},
+        'num': rng.integers(1, 10000),
+    }
+
+
+def test_plot_pulse_train(simple_pulse, complicated_pulse, plot_options):
     # Call with default args
     fig, ax, leg = plotting.plot_pulse_train(simple_pulse)
 
@@ -76,23 +82,11 @@ def test_plot_pulse_train():
                                   fig=fig, axes=ax)
 
     # Test various keyword args for matplotlib
-    plot_kw = {'linewidth': 1}
-    subplot_kw = {'facecolor': 'r'}
-    gridspec_kw = {'hspace': 0.2,
-                   'wspace': 0.1}
-    figure_kw = {'num': rng.integers(1, 10000)}
-
-    fig, ax, leg = plotting.plot_pulse_train(simple_pulse, plot_kw=plot_kw,
-                                             subplot_kw=subplot_kw,
-                                             gridspec_kw=gridspec_kw,
-                                             **figure_kw)
-
-    plt.close('all')
+    fig, ax, leg = plotting.plot_pulse_train(simple_pulse, **plot_options)
 
 
-def test_plot_filter_function():
+def test_plot_filter_function(simple_pulse, complicated_pulse, plot_options):
     # Call with default args
-    simple_pulse.cleanup('all')
     fig, ax, leg = plotting.plot_filter_function(simple_pulse)
 
     # Call with no axes but figure
@@ -135,22 +129,11 @@ def test_plot_filter_function():
                                                          yscale=yscale)
 
     # Test various keyword args for matplotlib
-    plot_kw = {'linewidth': 1}
-    subplot_kw = {'facecolor': 'r'}
-    gridspec_kw = {'hspace': 0.2,
-                   'wspace': 0.1}
-    figure_kw = {'num': rng.integers(1, 10000)}
-    fig, ax, leg = plotting.plot_filter_function(simple_pulse,
-                                                 plot_kw=plot_kw,
-                                                 subplot_kw=subplot_kw,
-                                                 gridspec_kw=gridspec_kw,
-                                                 **figure_kw)
-
-    plt.close('all')
+    fig, ax, leg = plotting.plot_filter_function(simple_pulse, **plot_options)
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')  # tight_layout warning
-def test_plot_pulse_correlation_filter_function():
+def test_plot_pulse_correlation_filter_function(simple_pulse, complicated_pulse, plot_options):
     omega = np.linspace(-1, 1, 50)
     concatenated_simple_pulse = ff.concatenate(
         (simple_pulse, simple_pulse),
@@ -206,22 +189,14 @@ def test_plot_pulse_correlation_filter_function():
             )
 
     # Test various keyword args for matplotlib
-    plot_kw = {'linewidth': 1}
-    subplot_kw = {'facecolor': 'r'}
-    gridspec_kw = {'hspace': 0.2,
-                   'wspace': 0.1}
-    figure_kw = {'num': rng.integers(1, 10000)}
     fig, ax, leg = plotting.plot_pulse_correlation_filter_function(
-        concatenated_simple_pulse, plot_kw=plot_kw, subplot_kw=subplot_kw,
-        gridspec_kw=gridspec_kw, **figure_kw
+        concatenated_simple_pulse, **plot_options
     )
-
-    plt.close('all')
 
 
 # Ignore deprecation warning caused by qutip
 @pytest.mark.filterwarnings('ignore::PendingDeprecationWarning')
-def test_plot_cumulant_function():
+def test_plot_cumulant_function(simple_pulse, complicated_pulse, two_qubit_pulse):
     omega = ff.util.get_sample_frequencies(simple_pulse)
     spectrum = 1e-4*np.sin(omega)/omega
 
@@ -302,10 +277,8 @@ def test_plot_cumulant_function():
                                               imshow_kw=imshow_kw, grid_kw=grid_kw,
                                               cbar_kw=cbar_kw, **figure_kw)
 
-    plt.close('all')
 
-
-def test_plot_infidelity_convergence():
+def test_plot_infidelity_convergence(simple_pulse):
     n, infids = ff.infidelity(simple_pulse, lambda x: x**0, {}, test_convergence=True)
     fig, ax = plotting.plot_infidelity_convergence(n, infids)
 
@@ -314,10 +287,13 @@ def test_plot_infidelity_convergence():
     assert cfig is fig
 
 
-def test_plotting_with_latex():
-    pulse = copy(simple_pulse)
-    pulse.c_oper_identifiers = np.array([f'B_{i}' for i in range(len(pulse.c_opers))])
-    pulse.n_oper_identifiers = np.array([f'B_{i}' for i in range(len(pulse.n_opers))])
+def test_plotting_with_latex(simple_pulse):
+    simple_pulse.c_oper_identifiers = np.array(
+        [f'B_{i}' for i in range(len(simple_pulse.c_opers))]
+    )
+    simple_pulse.n_oper_identifiers = np.array(
+        [f'B_{i}' for i in range(len(simple_pulse.n_opers))]
+    )
     with plt.rc_context(rc={'text.usetex': True}):
-        _ = plotting.plot_pulse_train(pulse)
-        _ = plotting.plot_filter_function(pulse)
+        _ = plotting.plot_pulse_train(simple_pulse)
+        _ = plotting.plot_filter_function(simple_pulse)
