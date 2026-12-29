@@ -22,12 +22,11 @@
 This module defines some testing utilities.
 """
 import string
-import unittest
 from pathlib import Path
 
 import numpy as np
 from numpy import random
-from numpy.testing import assert_allclose, assert_array_equal
+from numpy.testing import assert_allclose
 from scipy import io
 from scipy import linalg as sla
 
@@ -36,47 +35,13 @@ from filter_functions import Basis, PulseSequence, util
 rng = random.default_rng()
 
 
-class TestCase(unittest.TestCase):
-
-    def assertCorrectDiagonalization(self, x, rtol=1e-7, atol=0,
-                                     equal_nan=True, err_msg='', verbose=True):
-        """
-        Assert eigenvalues and eigenvectors of PulseSequence fulfill
-        characteristic equation.
-        """
-        try:
-            H = np.einsum('ijk,il->ljk', x.c_opers, x.c_coeffs)
-        except AttributeError:
-            raise ValueError('Can only work with PulseSequences')
-
-        for i, H in enumerate(H):
-            self.assertArrayAlmostEqual(
-                x.data['eigvecs'][i].conj().T @ H @ x.data['eigvecs'][i],
-                np.diag(x.data['eigvals'][i]), err_msg=err_msg, atol=atol, rtol=rtol,
-                verbose=verbose, equal_nan=equal_nan
-            )
-
-    def assertArrayEqual(self, x, y, err_msg='', verbose=True):
-        """
-        Wraps numpy.testing.assert_array_equal
-        """
-        assert_array_equal(x, y, err_msg, verbose)
-
-    def assertArrayAlmostEqual(self, actual, desired, rtol=1e-7, atol=0,
-                               equal_nan=True, err_msg='', verbose=True):
-        """
-        Wraps numpy.testing.assert_allclose
-        """
-        # Catch trying to compare to Nones
-        if actual is not None and desired is not None:
-            assert_allclose(actual, desired, rtol, atol, equal_nan, err_msg,
-                            verbose)
-        elif (actual is None and desired is not None
-              or actual is not None and desired is None):
-            raise AssertionError(f'One of {actual} or {desired} '
-                                 + 'is None but the other not!')
-        else:
-            assert_array_equal(actual, desired, err_msg, verbose)
+def assert_correct_diagonalization(pulse, *, atol=0):
+    """Check that the pulse's cached eigenvectors diagonalize its Hamiltonian."""
+    hamiltonians = np.einsum('ijk,il->ljk', pulse.c_opers, pulse.c_coeffs)
+    for i, hamiltonian in enumerate(hamiltonians):
+        eigvecs = pulse.data['eigvecs'][i]
+        eigvals = pulse.data['eigvals'][i]
+        assert_allclose(eigvecs.conj().T @ hamiltonian @ eigvecs, np.diag(eigvals), atol=atol)
 
 
 def generate_dd_hamiltonian(n, tau=10, tau_pi=1e-2, dd_type='cpmg', pulse_type='primitive'):
